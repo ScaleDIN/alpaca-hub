@@ -39,11 +39,16 @@ BACKOFF_FIRST_S = 1.0      # the first restart waits this long, then twice as lo
 BACKOFF_MAX_S = 60.0
 FAILS = 5
 FAIL_WINDOW_S = 600.0
-CONNECT_S = 30.0
+# How long a new driver process may take to connect, then to answer hello (it imports its driver in between). A
+# few seconds as a rule, but antivirus scanning the exe and each .pyd/.dll it loads can take over 30 s on a slow PC.
+# The hub stops waiting as soon as the process ends, so this only matters for one that is still starting.
+CONNECT_S = 120.0
+SLOW_START_S = 10.0       # a start slower than this is logged with its time
 T_RECOGNISE = 2.0
 T_PROBE = 10.0
 T_START = 10.0
 T_STOP = 10.0
+T_STOP_MAX = 900.0       # an instance may ask for longer (Instance.stop_s: a camera warming up), up to this
 T_PING = 2.0
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _seq = iter(range(1, 1 << 30))
@@ -153,6 +158,7 @@ class RemoteInstance:
         self.slug = None
         self.title = None
         self.local_port = None
+        self.stop_s = T_STOP
         self._status = (False, {"text": "starting", "state": "warn"})
 
     def start_remote(self):
@@ -172,6 +178,9 @@ class RemoteInstance:
         else:
             self.slug, self.title = r["slug"], r["title"]
         self.local_port = r["local_port"]
+        v = r.get("stop_s")
+        ok = isinstance(v, (int, float)) and not isinstance(v, bool)
+        self.stop_s = min(T_STOP_MAX, max(T_STOP, float(v))) if ok else T_STOP
         # Not up until the driver's next ping says so: its link may still be waiting for the device's first answer
         # (the box: its first status line). Saying "up" here let a client connect too early (contract test, step 9).
         self._status = (False, {"text": "starting", "state": "warn"})
@@ -197,7 +206,7 @@ class RemoteInstance:
         proc.disown(self)
         if proc.running and self.slug:
             try:
-                proc.call("stop", self.slug, timeout=T_STOP)
+                proc.call("stop", self.slug, timeout=self.stop_s)
             except Exception as e:
                 log.warning("%s: stop failed: %s", self.slug, e)
 
@@ -365,7 +374,8 @@ class DriverProcess:
                 box["e"] = e
         t = threading.Thread(target=accept, name=f"accept-{self.name}", daemon=True)
         t.start()
-        end = time.monotonic() + CONNECT_S
+        began = time.monotonic()
+        end = began + CONNECT_S
         while t.is_alive() and time.monotonic() < end and self.popen.poll() is None:
             t.join(0.1)
         if "c" not in box:
@@ -373,7 +383,8 @@ class DriverProcess:
             self._kill()
             raise RuntimeError(f"{self.name}: the driver process did not connect"
                                + (f" (it ended, code {self.popen.returncode})" if self.popen.poll() is not None
-                                  else ""))
+                                  else f" within {CONNECT_S:.0f} s: is antivirus software checking or blocking the"
+                                       " hub's files? Try adding the hub's install folder to its exceptions"))
         listener.close()
         with self._lock:
             self.gen += 1
@@ -394,6 +405,9 @@ class DriverProcess:
             self.channel.close("hello failed")
             self._kill()
             raise
+        took = time.monotonic() - began
+        if took > SLOW_START_S:
+            log.warning("%s: the driver process took %.0f s to start (connect and hello)", self.name, took)
         self.misses = 0
         self._live_gen = gen
         threading.Thread(target=self._watch, args=(self.popen, gen), name=f"watch-{self.name}", daemon=True).start()
@@ -444,7 +458,7 @@ class DriverProcess:
         for inst in self.owned():
             if self.running and inst.slug:
                 try:
-                    self.call("stop", inst.slug, timeout=T_STOP)     # its links let go of their ports first
+                    self.call("stop", inst.slug, timeout=getattr(inst, "stop_s", T_STOP))  # links let go of ports first
                 except Exception as e:
                     log.warning("%s: stop failed: %s", inst.slug, e)
         if self.channel is not None:

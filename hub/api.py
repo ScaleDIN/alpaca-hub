@@ -77,6 +77,9 @@ class Instance:
         self.title = title        # tab title
         self.local_port = None
 
+    stop_s = None             # how long stop() may take, in seconds, when that is more than the hub's usual 10 s (a
+                              # camera warming its sensor up before it lets go). The hub waits up to this, at most 15 min
+
     def stop(self):
         pass
 

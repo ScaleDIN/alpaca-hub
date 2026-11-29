@@ -15,6 +15,17 @@ from hub.api import Driver, Instance  # noqa: E402
 from hub.usbdevs import UsbDevice, parse_instance  # noqa: E402
 
 
+class PidByNameTest(unittest.TestCase):
+    def test_the_device_whose_description_starts_with_the_units_name(self):
+        # ZWO's camera SDK reports no PID: the 2600MM was labelled with the EFW's 03C3:1F01 (2026-11-25)
+        mine = [UsbDevice(0x03C3, 0x1F01, "USB\\VID_03C3&PID_1F01\\1", "USB Input Device"),
+                UsbDevice(0x03C3, 0x260E, "USB\\VID_03C3&PID_260E\\2", "ZWO ASI2600MM Pro Camera")]
+        self.assertEqual(H._usb_pid_by_name(mine, {"name": "ZWO ASI2600MM Pro"}), 0x260E)
+        self.assertEqual(H._usb_pid_by_name(mine, {"name": "zwo asi2600mm pro "}), 0x260E)
+        self.assertEqual(H._usb_pid_by_name(mine, {"name": "ZWO ASI120MM Mini"}), 0x1F01, "else the first")
+        self.assertEqual(H._usb_pid_by_name(mine, {}), 0x1F01)
+
+
 class FakeUsbDriver(Driver):
     key, title, transport = "fakeusb", "Fake USB", "usb"
     usb_vendors = frozenset({0x03C3})
@@ -158,6 +169,80 @@ class ListingTests(unittest.TestCase):
         finally:
             for slug in list(hub.instances):
                 hub._remove(slug)
+
+
+class CameraThroughHubTests(unittest.TestCase):
+    """A simulated full-size frame (ZWO ASI2600, 6248 x 4176) through the hub as ImageBytes and as JSON ImageArray,
+    passed on in pieces: the hub's memory stays far below the frame's size (REFACTOR.md "Frames through the hub")."""
+
+    def setUp(self):
+        lister, opener = simulated_ports("asi2600mc")
+        from hub.__main__ import all_drivers
+        self.hub = H.Hub(all_drivers(), config_dir=tempfile.mkdtemp(), bind="127.0.0.1", http_port=0,
+                         port_lister=lister, opener=opener, simulated=True)
+        self.hub.start(scan=False)
+        self.hub.scan_once()
+        self.assertEqual(sorted(self.hub.instances), ["zwoasi"])
+        self.url = f"http://127.0.0.1:{self.hub.port}/api/v1/camera/0/"
+
+    def tearDown(self):
+        self.hub.stop()
+
+    def call(self, method, member, **form):
+        import json
+        import urllib.parse
+        import urllib.request
+        data = urllib.parse.urlencode(dict(form, ClientID=1)).encode() if method == "PUT" else None
+        req = urllib.request.Request(self.url + member + ("" if data else "?ClientID=1"), data=data, method=method)
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read())
+
+    def stream(self, accept, trace=False):
+        """GETs imagearray, reading it in pieces -> (bytes count, first bytes, last bytes, headers, peak traced or
+        None). Tracing only for ImageBytes: tracing the millions of small strings JSON is made of takes a minute."""
+        import tracemalloc
+        import urllib.request
+        req = urllib.request.Request(self.url + "imagearray?ClientID=1", headers={"Accept": accept} if accept else {})
+        if trace:
+            tracemalloc.start()
+        try:
+            n, head, tail = 0, b"", b""
+            with urllib.request.urlopen(req, timeout=120) as r:
+                hdr = r.headers
+                while True:
+                    b = r.read(1 << 20)
+                    if not b:
+                        break
+                    if not head:
+                        head = b[:200]
+                    tail = (tail + b)[-200:]
+                    n += len(b)
+            peak = tracemalloc.get_traced_memory()[1] if trace else None
+        finally:
+            if trace:
+                tracemalloc.stop()
+        return n, head, tail, hdr, peak
+
+    def test_full_frame_as_imagebytes_and_json(self):
+        import struct
+        import time
+        self.assertEqual(self.call("PUT", "connected", Connected="true")["ErrorNumber"], 0)
+        self.assertEqual(self.call("PUT", "startexposure", Duration="0.001", Light="true")["ErrorNumber"], 0)
+        end = time.monotonic() + 30
+        while not self.call("GET", "imageready")["Value"]:
+            self.assertLess(time.monotonic(), end, "frame ready")
+            time.sleep(0.1)
+        frame_bytes = 6248 * 4176 * 2
+        n, head, tail, hdr, peak = self.stream("application/imagebytes", trace=True)
+        self.assertEqual(hdr["Content-Type"], "application/imagebytes")
+        self.assertEqual(n, 44 + frame_bytes)
+        self.assertEqual(struct.unpack("<11i", head[:44])[7:10], (2, 6248, 4176))
+        self.assertLess(peak, frame_bytes / 5, "passed on in pieces, not held whole")
+        n, head, tail, hdr, peak = self.stream(None)
+        self.assertEqual(hdr.get("Transfer-Encoding"), "chunked", "JSON of unknown length: chunked through the hub")
+        self.assertTrue(head.startswith(b'{"Type":2,"Rank":2,'))
+        self.assertTrue(tail.endswith(b"]]}"))
+        self.assertGreater(n, frame_bytes)
 
 
 if __name__ == "__main__":

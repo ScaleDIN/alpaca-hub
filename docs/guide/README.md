@@ -26,6 +26,7 @@ your imaging program over ASCOM Alpaca, and gives each device a page in your bro
 | Optec FocusLynx / ThirdLynx | Focuser (one or two) | `optec` |
 | ZWO EAF (and EAF 5V) | Focuser | `zwoeaf` |
 | ZWO EFW filter wheel | FilterWheel | `zwoefw` |
+| ZWO ASI cameras | Camera (cooler, dew heater through an Action) | `zwoasi` |
 
 Another device can have its driver added without changing the hub: see
 [Writing a driver](../WRITING-DRIVERS.md).

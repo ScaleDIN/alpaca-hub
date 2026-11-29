@@ -64,6 +64,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 .upd a{color:var(--acc);white-space:nowrap;font-size:13px;margin-left:6px}
 .upd pre{white-space:pre-wrap;font:inherit;font-size:13px;color:var(--mut);margin:4px 0 0}
 .uset{max-width:900px;display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;font-size:14px}
+.uset>a{color:var(--acc);white-space:nowrap}
 .uset label{display:flex;align-items:center;gap:6px;cursor:pointer}.uset .s{color:var(--mut);font-size:13px}
 .uset button{border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer}
 .uset button:hover:not(:disabled){border-color:var(--acc)}.uset button:disabled{opacity:.6}
@@ -211,6 +212,7 @@ function render() {
     : '<p class="empty">Looking for devices on the serial ports… Plug one in and it appears here within about 15 s.</p>')
     + (hub.stuck || []).map((p) => `<p class="note">⚠ ${esc(p)} is stuck inside Windows' serial driver. The hub tries it again when the driver lets go; if that takes more than a few minutes, unplug that device's USB cable and plug it back in.</p>`).join('')
     + driversList()
+    + '<div class="uset" style="margin:6px 0 0"><a href="hub/logs.zip" download>Download the logs (.zip)</a><span class="s">The logs of the hub and its drivers, for a bug report. No settings or saved history.</span></div>'
     + portsList()
     + updatesSetting()
     + Object.entries(hub.refused || {}).map(([k, why]) => `<p class="note">⚠ Driver ${esc(k)} is not used: ${esc(why)}.</p>`).join('')

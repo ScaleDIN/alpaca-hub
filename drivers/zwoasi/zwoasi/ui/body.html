@@ -1,0 +1,49 @@
+<!-- ZWO ASI camera status page (device-web-ui kit). Built by hub/core/page.py, served by hub/devserver.py. -->
+<main class="cols top">
+<div class="pinwrap" id="pinwrap" aria-hidden="true"><div class="pinbar" id="pinbar"></div></div>
+<header><div><h1 id="name">ZWO ASI camera</h1><div class="mut" id="sub"></div></div>
+<div class="hright"><span id="link" class="pill" title="The camera, through ZWO's camera SDK on USB">…</span>
+<span id="client" class="pill" title="An ASCOM Alpaca client (your imaging program, for example) has connected this camera">…</span>
+<span class="pill warn" id="upd" style="display:none;cursor:pointer" onclick="location.reload()" title="The hub runs a different version than this page came from">New version: reload</span>
+<button class="hbtn" id="night" title="Red night mode (keeps dark adaptation)">🌙</button></div></header>
+
+<div class="grid" id="tiles"></div>
+
+<section class="card" id="cool"><h2>Cooler</h2>
+<div class="crow"><span class="seg">
+<button type="button" id="cOn" title="Switch the cooler on (only while no Alpaca program is connected: it owns the cooler)">On</button>
+<button type="button" id="cOff" title="Switch the cooler off at once">Off</button>
+<button type="button" id="cWarm" title="Raise the target step by step, then switch the cooler off: a cold sensor switched off at once can mist up">Warm up</button></span><span id="coolTxt" class="mut"></span></div>
+<form id="tf" class="crow" autocomplete="off" style="margin-top:6px"><label for="tgt">Target</label>
+<span class="nu"><input id="tgt" name="value" type="number" step="1" inputmode="numeric"><i class="u">°C</i></span><button type="submit">Set</button></form>
+<div class="crow" id="dewRow" style="margin-top:6px;display:none"><label>Dew heater</label><span class="seg">
+<button type="button" id="hOn" title="Switch the camera's window heater on (against dew on the sensor window)">On</button>
+<button type="button" id="hOff" title="Switch the camera's window heater off">Off</button></span><span id="dewTxt" class="mut"></span></div>
+<p class="msg" id="cMsg" aria-live="polite"></p>
+<p class="note" style="margin:6px 0 0">While an Alpaca program is connected it owns the cooler: only Warm up and Off stay here, for packing up. When the hub stops or this driver is turned off or updated, a cooled sensor is warmed up first. The dew heater can be switched here at any time, and by Alpaca programs through the camera's AntiDewHeater Action (NINA: the Device Actions and Commands plugin).</p></section>
+
+<section class="card" id="lastf"><h2>Last frame</h2>
+<table class="kv" id="ft"></table>
+<p class="note" style="margin:6px 0 0">Frames are taken by your imaging program; the hub keeps only the last one, until the next exposure starts.</p></section>
+
+<section class="card"><div class="bar"><span class="seg" id="ranges"></span><select id="panel" aria-label="Chart"></select><span class="sp"></span>
+<button id="zr" style="display:none" title="Show the whole range again (or double-click the chart)">Reset zoom</button><button id="brng" class="rng" title="Each step's lowest to highest reading, as a band">Range: auto</button><button id="bpng" title="Save the chart as shown as a PNG image">PNG</button><button id="bcsv" title="The samples in view as CSV">CSV</button></div>
+<div class="cw"><canvas id="ch"></canvas><div class="tip" id="tip"></div></div>
+<div class="lg" id="cust" style="display:none;margin:6px 0 0"></div><div class="lg" id="lg"></div><div class="mut" id="chNote" style="font-size:12px;margin-top:4px"></div>
+<p class="note" style="margin:6px 0 0">Sensor temperature, cooler power and target. 1 s detail for the last 10 minutes, 10-second averages for 24 hours, kept while the hub runs.</p></section>
+
+<div id="side">
+<details class="card" id="d-set" open><summary>Camera settings</summary>
+<form id="sf" autocomplete="off"><table class="kv">
+<tr id="rOff"><td class="mut" title="Set each time the camera is opened. Your imaging program may set its own offset for its frames">Offset at opening</td><td><span class="nu"><input name="offset" type="number" step="1" inputmode="numeric"></span></td></tr>
+<tr id="rFan"><td class="mut">Fan</td><td><select name="fan"><option value="">camera's own</option><option value="on">on</option><option value="off">off</option></select></td></tr>
+<tr id="rBw"><td class="mut">USB bandwidth</td><td><span class="nu"><input name="bandwidth" type="number" step="1" inputmode="numeric"><i class="u">%</i></span></td></tr>
+<tr id="rRec"><td class="mut" title="If the camera is unplugged or loses USB while its cooler is on, it comes back with the cooler off. On: the hub switches it back on to the same target. Off: it stays off and is reported so, for your imaging program to decide">Re-cool after a replug</td><td><select name="recool"><option value="off">off</option><option value="on">on</option></select></td></tr>
+<tr><td class="mut">Warm-up rate</td><td><span class="nu"><input name="warmup_rate" type="number" step="0.5" min="0.5" max="20" inputmode="decimal"><i class="u">°C/min</i></span></td></tr>
+</table><div class="crow" style="margin-top:8px"><span></span><button type="submit">Save</button></div></form>
+<p class="msg" id="sMsg" aria-live="polite"></p>
+<p class="note" style="margin:6px 0 0">Kept in the hub for this camera (by its serial number) and set each time it is opened. Programs can also reach them through Alpaca's Action.</p></details>
+<details class="card" id="d-dev" open><summary>Camera</summary>
+<table class="kv" id="dt"></table></details>
+</div>
+</main>

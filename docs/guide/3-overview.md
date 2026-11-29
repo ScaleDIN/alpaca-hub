@@ -60,6 +60,8 @@ Every installed driver, with its version and state: running, starting, restartin
   numbers** under the devices numbers the ones here 0, 1, 2 per kind. It shows what changes and asks first: an
   imaging program that chose a device by its number must choose it again.
 - A driver written for a newer hub is *refused*, with the reason: update the hub first.
+- **Download the logs (.zip)** under the list puts the hub's and every driver's logs in one file, to send with a
+  bug report. It holds no settings and no saved history.
 
 ## Serial ports
 

@@ -59,6 +59,7 @@ def _close(ser):
         pass
 HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "proxy-connection",
        "content-length", "date", "server"}
+FORWARD_CHUNK = 1 << 18    # a reply is passed on in pieces of up to this many bytes
 
 
 def default_config_dir():
@@ -749,7 +750,7 @@ class Hub:
                 units = self._usb_units.get(d.key, [])
             self._usb_units[d.key] = units
             for ident in units:
-                pid = ident.get("pid") if type(ident.get("pid")) is int else mine[0].pid
+                pid = ident.get("pid") if type(ident.get("pid")) is int else _usb_pid_by_name(mine, ident)
                 dev = f"USB-{d.key}-{_safe(ident['serial'])}"
                 out[dev] = (PortInfo(dev, mine[0].vid, pid, ident["serial"], str(ident.get("name") or d.title)),
                             d, ident)
@@ -1385,6 +1386,51 @@ class Hub:
                     log.warning("saved history: cannot add %s to the download: %s", n, e)
         return buf.getvalue()
 
+    LOG_FILE_MAX = 5 << 20      # a log larger than this goes in the download as its last LOG_FILE_MAX bytes
+
+    def logs_zip(self):
+        """The hub's and its drivers' logs as a zip (bytes), for a bug report: hub.log* from the settings folder,
+        everything in its logs folder (each driver's <key>.log* and <key>.stderr.log), and about.txt (versions,
+        Windows, the drivers' states). No settings files and no saved history."""
+        import io
+        import platform
+        import zipfile
+        names = []
+        try:
+            names += [(os.path.join(self.config_dir, n), n) for n in sorted(os.listdir(self.config_dir))
+                      if re.fullmatch(r"hub\.log(\.\d+)?", n)]
+        except OSError:
+            pass
+        logs = os.path.join(self.config_dir, "logs")
+        try:
+            names += [(os.path.join(logs, n), "logs/" + n) for n in sorted(os.listdir(logs))
+                      if re.fullmatch(r"[\w.-]+\.log(\.\d+)?", n) and os.path.isfile(os.path.join(logs, n))]
+        except OSError:
+            pass
+        about = [f"{NAME} {VERSION}{' (simulated devices)' if self.simulated else ''}",
+                 f"zipped {time.strftime('%Y-%m-%d %H:%M:%S %z')}",
+                 f"Windows: {platform.platform()}",
+                 f"Python {platform.python_version()}, {'installed' if getattr(sys, 'frozen', False) else 'source'}",
+                 f"settings folder: {self.config_dir}", ""]
+        if self.supervisor is not None:
+            try:
+                about.append(json.dumps(self.supervisor.info(), indent=1, default=str))
+            except Exception as e:
+                about.append(f"drivers: {e}")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("about.txt", "\r\n".join(about) + "\r\n")
+            for path, arc in names:
+                try:
+                    # read, not z.write: the hub and its drivers keep writing these while they are zipped
+                    with open(path, "rb") as f:
+                        f.seek(0, 2)
+                        f.seek(max(0, f.tell() - self.LOG_FILE_MAX))
+                        z.writestr(arc, f.read())
+                except OSError as e:
+                    log.warning("logs download: cannot add %s: %s", arc, e)
+        return buf.getvalue()
+
 
 _chart = []
 
@@ -1407,6 +1453,18 @@ def _show_folder(path):
     else:
         import subprocess
         subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
+
+
+def _usb_pid_by_name(mine, ident):
+    """The product ID of the device a "usb" driver's unit is, when the driver can't tell (ZWO's camera SDK reports no
+    PID): the one whose Windows description starts with the unit's name ("ZWO ASI2600MM Pro Camera" for "ZWO
+    ASI2600MM Pro"), else the first of the vendor's devices. Only for the label shown; units are kept by serial."""
+    name = str(ident.get("name") or "").strip().lower()
+    if name:
+        for u in mine:
+            if u.description.strip().lower().startswith(name):
+                return u.pid
+    return mine[0].pid
 
 
 def _safe_header(name):
@@ -1610,6 +1668,11 @@ class _Handler(BaseHTTPRequestHandler):
                     return self._reply(200, data, "text/csv; charset=utf-8", {
                         "Content-Disposition": f'attachment; filename="{_safe_header(os.path.basename(p))}"'})
                 return self._reply(404, "Not found", "text/plain")
+            if path == "/hub/logs.zip" and self.command in ("GET", "HEAD"):
+                # the Overview's Download the logs: for a bug report (the same lines as Its last log lines, and more)
+                name = f"alpaca-hub-logs-{time.strftime('%Y-%m-%d-%H%M')}.zip"
+                return self._reply(200, hub.logs_zip(), "application/zip",
+                                   {"Content-Disposition": f'attachment; filename="{_safe_header(name)}"'})
             if path == "/hub/shutdown" and self.command == "POST":
                 # hub --stop: from this PC itself only (the socket's own address, not a forwarded one), and with the
                 # header a cross-site form can't send.
@@ -1750,22 +1813,50 @@ class _Handler(BaseHTTPRequestHandler):
         headers["X-Forwarded-For"] = _plain_ip(self.client_address[0])
         if body is not None:
             headers["Content-Length"] = str(len(body))
+        # The timeout is per read, not for the whole reply: a camera frame (52 MB as ImageBytes, several times that as
+        # JSON) is passed on in pieces as it arrives, never held whole here (REFACTOR.md "Frames through the hub").
         c = http.client.HTTPConnection("127.0.0.1", inst.local_port, timeout=60)
+        sent = False
         try:
             c.request(self.command, path + (("?" + query) if query else ""), body=body, headers=headers)
             r = c.getresponse()
-            data = r.read()
+            length = r.getheader("Content-Length")
+            head = self.command == "HEAD"
+            if length is None and not head and self.request_version == "HTTP/1.0":
+                data, length = r.read(), None       # no chunked replies to an HTTP/1.0 client: the whole reply
+            else:
+                data = None
             self.send_response(r.status, r.reason)
             for k, v in r.getheaders():
-                if k.lower() not in HOP:
+                if k.lower() not in HOP and k.lower() != "content-length":
                     self.send_header(k, v)
-            self.send_header("Content-Length", str(len(data)))
+            if data is not None:
+                self.send_header("Content-Length", str(len(data)))
+            elif length is not None:
+                self.send_header("Content-Length", length)
+            elif head:
+                self.send_header("Content-Length", "0")
+            else:
+                self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
-            if self.command != "HEAD":
+            sent = True
+            if head:
+                return
+            if data is not None:
                 self.wfile.write(data)
+                return
+            while True:
+                chunk = r.read(FORWARD_CHUNK)
+                if not chunk:
+                    break
+                self.wfile.write(chunk if length is not None else b"%x\r\n" % len(chunk) + chunk + b"\r\n")
+            if length is None:
+                self.wfile.write(b"0\r\n\r\n")
         except OSError as e:
             log.warning("%s: forwarding %s failed: %s", inst.slug, path, e)
-            if path.startswith("/api/"):
+            if sent:
+                self.close_connection = True        # part of the reply has gone: the client sees it cut short
+            elif path.startswith("/api/"):
                 # Its driver process died before the hub noticed (the restart follows): same as while restarting.
                 self._not_connected(query, body)
             else:

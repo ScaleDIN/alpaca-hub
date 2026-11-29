@@ -549,6 +549,28 @@ class HubTests(unittest.TestCase):
         self.assertIn("Overview", self.get(h, "/")[1])
         self.assertIn('src = \'/hub/chart/\'', self.get(h, "/")[1])
 
+    def test_logs_zip(self):
+        # Overview's Download the logs: hub.log* and logs/*.log*, plus about.txt; no settings, no saved history.
+        os.makedirs(os.path.join(self.dir, "logs"), exist_ok=True)
+        files = {"hub.log.1": "older hub lines\n", "logs/wbox.log": "driver lines\n",
+                 "logs/wbox.stderr.log": "BrokenPipeError\n", "logs/wbox.log.2": "rotated\n",
+                 "hub.json": "{}", "logs/notes.txt": "not a log"}
+        for n, text in files.items():
+            with open(os.path.join(self.dir, *n.split("/")), "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+        h = self.new_hub()
+        with urllib.request.urlopen(f"http://127.0.0.1:{h.port}/hub/logs.zip", timeout=10) as r:
+            self.assertIn("attachment", r.headers["Content-Disposition"])
+            self.assertEqual(r.headers["Content-Type"], "application/zip")
+            z = zipfile.ZipFile(io.BytesIO(r.read()))
+        names = set(z.namelist())
+        self.assertLessEqual({"about.txt", "hub.log.1", "logs/wbox.log", "logs/wbox.stderr.log", "logs/wbox.log.2"},
+                             names)
+        self.assertFalse({"hub.json", "logs/notes.txt"} & names, "settings and other files stay out")
+        self.assertEqual(z.read("logs/wbox.stderr.log"), b"BrokenPipeError\n")
+        self.assertIn(H.VERSION, z.read("about.txt").decode())
+        self.assertIn('href="hub/logs.zip"', self.get(h, "/")[1])
+
     def test_saved_history_without_devices(self):
         # The Overview lists the drivers' <unit>-history files with no device connected, and serves listed ones only.
         folder = os.path.join(self.dir, "drivers", "wbox", "COM15-history")

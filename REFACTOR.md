@@ -465,7 +465,8 @@ that client; the hub's page doesn't compete with it.
   property, so the driver applies them itself at connect, and a client can also reach them through `Action`
   (`SupportedActions` lists them).
 - **Never sent:** `ASISetID` (writes an ID into the camera), anything that writes the camera's flash, and firmware
-  updates. Those stay with ZWO's ASIStudio.
+  updates. Those stay with ZWO's ASIStudio. Also the controls `USBHUB_RESET` (the 2600MC Duo's own USB hub, with
+  its guide sensor behind it), `FAN_ADJUST` and `PWRLED_BRIGNT`: `asi.NEVER_SET`, refused in `Sdk.set`.
 
 ### Alpaca → ZWO SDK
 | Alpaca | ZWO SDK | Notes |
@@ -504,8 +505,10 @@ imaging client gets the raw Bayer frame.
   two stock boxes can. The driver never writes an ID to tell them apart (`ASISetID` is in "Never sent").
 - **Two cameras** (main and guide) appear as two Alpaca cameras from one driver process, each with its own tab.
 - **The 2600MC Duo:** its built-in guide sensor shows up as a separate device (the user, 2026-11-24), so it gets its
-  own tab and UniqueID. Step 1 reads what the SDK calls it, its serial (its own, or the Duo's), and whether it has a
-  guide port of its own.
+  own tab and UniqueID. **Read 2026-11-26:** Windows and the SDK list it as a camera of its own, "ZWO ASI220MM Mini"
+  (`03C3:2209`), with **its own serial**, an ST-4 port, no cooler, and SDK ID 0 ahead of the Duo's main sensor
+  (`03C3:2602`). Both sit behind the Duo's own USB hub (its `USBHUB_RESET` control, never sent): an unplug takes
+  both away, and both come back by themselves.
 
 ### Guide cameras (`qhy`, `playerone`, and the Duo's guide sensor)
 A guide camera is the same Alpaca `Camera`, used differently: short exposures (a fraction of a second to a few
@@ -537,7 +540,17 @@ seconds) one after another, small frames, and no cooler. What matters:
   it on a normal stop (the hub stopping, the driver turned off or updated) while the cooler is on, before it closes
   the camera; the hub waits for it, with a time limit, and the page shows its progress. A client setting `Connected`
   false doesn't touch the cooler (clients do their own warm-up). After a crash the camera does whatever its firmware
-  does when the SDK lets go: check per model, read-only, in step 1.
+  does when the SDK lets go: check per model, read-only, in step 1. **Unplugged (USB lost), the 2600MC Duo stops
+  cooling** with 12 V still connected (2026-11-26: 18.8 °C held for a 20 °C target, back after about 33 s at
+  23.8 °C, cooler off). **Decided by the user (2026-11-26): an option per camera, off by default.** Off: after a
+  replug the driver reports the cooler as the camera has it (`CoolerOn` false, power 0) and the client decides
+  (`SetCCDTemperature` still reads the target the client last set). On (**"Re-cool after a replug"** in the page's
+  Camera settings, the `recool` setting, or the `RecoolAfterReplug` Action: on / off, empty reads it; only on a
+  camera with a cooler): if the cooler was on when the camera was lost, it goes back on to the target it held, and
+  the log says so. A warm-up interrupted by the unplug stays interrupted (not turned back into cooling): the warm-up
+  loop reports a lost camera as lost while the warm-up is still marked. **Tried on the real Duo (2026-11-26
+  22:22):** back 24 s after the pull with its cooler on again at 20 °C, the sensor (23.5 °C after the gap) cooling
+  back down.
 - **Exit handling:** `ASIStopExposure`, `ASIPulseGuideOff` on every direction, the warm-up above, then
   `ASICloseCamera`. A killed process loses the exposure in progress; the client sees an error and takes it again.
 - **`on_lost`:** while a pulse guide runs, its off call. Nothing else in a camera moves.
@@ -548,14 +561,83 @@ seconds) one after another, small frames, and no cooler. What matters:
    `ASIGetCameraProperty` / `ASIGetControlCaps` for each (a small script with the SDK: no exposure, no cooler). Get
    the newest SDK from ZWO and read its licence: whether `ASICamera2.dll` may ship in our installer, or the
    installer must use the copy ZWO's own driver installs. The same for QHY's and Player One's SDKs and licences.
+   **SDK done 2026-11-25:** ASI Camera SDK **1.41** (`ASI_Windows_SDK_V1.41.zip` inside ZWO's `ASI_Camera_SDK.zip`,
+   SHA-256 `c6d59bf2…6775ec`; zwoastro.com's Product SDK page lists 1.41, 2026-01-12, as newest). **Licence:** the
+   same MIT-style `license.txt` as the EAF and EFW SDKs, so the x64 `ASICamera2.dll` ships in `zwoasi/sdk/` with
+   it. The cameras themselves not read yet.
 2. **`zwoasi`:** `asi.py` (the `ctypes` calls, from the header), `sim.py` (a simulated camera with a real model's
    property and control caps from step 1, exposures in real time, a test pattern with noise, a cooler that follows
    its target at a set rate), `driver.py` with the `Camera` device, its page, and tests.
+   **Done 2026-11-25 (0.1.0, simulator only):** simulators `asi2600mc`, `asi2600mm`, `asiguide`, `asitest`; their
+   PIDs, control ranges and the whole guide camera are guesses until step 1. Decided while writing it:
+   - Finding a camera only opens it (`ASIOpenCamera`), never `ASIInitCamera`, which the header says disturbs a
+     camera another program is capturing with; the instance opens and initialises it and holds it while it runs.
+   - **Frame areas:** a client's area is taken as the smallest SDK area around it and cut to size, so the client
+     gets exactly its NumX x NumY. Where no SDK area can hold it the missing columns or row are sent as 0, logged,
+     and named on the page. **The SDK's rules, measured on the real 2600MM Pro (2026-11-25), replacing the header's
+     "width % 8":** in sensor pixels, width x bin a multiple of 8 (bin 2's 3124 and bin 4's 1562 are fine; bin 3 tops
+     out at 2080 of 2082, the one full frame with 2 zero columns), binned height a multiple of 2, and **the start is
+     silently rounded down** to x x bin a multiple of 16 and y x bin a multiple of 2 (no error). The driver plans
+     on those rules and reads the start back (`ASIGetStartPos`) before cutting; before this a subframe at x = 10
+     came back from x = 0.
+   - `SensorName` is NotImplemented (the SDK names the camera, not the sensor), as are `Gains`/`Offsets` (numeric
+     mode), `FullWellCapacity`, `HeatSinkTemperature`, `SubExposureDuration`, `StopExposure`.
+   - Warm-up: the target rises by the warm-up rate (default 5 °C/min, 0.5-20 on the page) every 10 s, but never
+     more than 1 °C above the sensor, until the sensor is at ambient (the SDK reports no ambient): cooler power at
+     most 3 % twice running *and* less than 0.5 °C of warming over the last minute; or the target at the camera's
+     highest (30 °C on a 2600) with the sensor there, when ambient is above it. Then the cooler is switched off; it
+     gives up after 14 min. `Instance.stop_s` (new in hub 0.4.3) lets the hub wait for it. **Changed 2026-11-26
+     after the real 2600MM:** with power alone as the test and no leash, the target ran ahead (28 °C, sensor 20 °C),
+     the camera's slowly easing power reached 0 % for that reason, and the warm-up ended 17 °C below ambient.
+   - The page: Cooler On and Target only with no client connected; Warm up and Off always; anti-dew, fan, USB
+     bandwidth and warm-up rate are this driver's settings per serial, changeable at any time, applied at open.
 3. **Hub and `DeviceServer`:** streaming, `ImageBytes`, and the camera contract tests (a simulated full-size frame
    through the hub as `ImageArray` and `ImageBytes`, with the hub's memory checked to stay flat).
+   **Done 2026-11-25 (hub 0.4.3):** `devserver.Frame` (row-by-row data; columns made by slicing as they are sent),
+   ImageBytes (header, element type Int32 sent as UInt16) and JSON written a column at a time with chunked encoding;
+   `host._forward` passes replies on in 256 KB pieces (chunked when the driver's reply is). `tests/test_usb.py`
+   `CameraThroughHubTests`: a 6248 x 4176 frame through the hub, ImageBytes with the traced peak under a fifth of
+   the frame. Measured through a simulated hub with curl: ImageBytes 52 MB in 0.24 s, JSON 130 MB in 1.3 s.
 4. **`usb` transport:** already built with `zwoeaf` ("Focuser and filter wheel"); `zwoasi` is added to it.
+   **Done** (nothing to change: it claims vendor 03C3 like the others and lists only what the camera SDK sees).
 5. **On the cameras:** read-only, then short darks with the cap on, then the cooler to a modest target and Warm up,
    then a frame in NINA. Then ConformU's Camera test (it exposes and cools: with the user's OK).
+   **Bin 2, settled on the real 2600MM Pro (2026-11-25, 23:35-23:45):** ZWO's own ASCOM driver (ASI Camera (1),
+   6.5) gives a bin 2 full frame of **3124 x 2088 with real pixels in the last columns**, and the SDK takes a
+   3124-wide bin 2 frame directly (its last 4 columns at the same level as the rest). The driver now asks for
+   exactly that (see "Frame areas" above): no zero columns at bin 1, 2 or 4. Checked through a test hub on the
+   camera: bin 2 full frame 3124 x 2088 with real last columns; a 400 x 301 subframe at (10, 11) lines up with the
+   full frame at offset (0, 0) by its hot pixels (score 83 against 19 or less at every other offset).
+   **Step 1 read (2026-11-25, `drivers/zwoasi/tools/probe.py`, the JSON in `%LOCALAPPDATA%\alpaca-hub\probes`):**
+   2600MM Pro, USB `03C3:260E`, 6248 x 4176, bins 1-4, 16 bit, 15 controls: gain **-25**..700 (default 200),
+   offset 0..240 (default 1), bandwidth 40..100, target -40..30, cooler, anti-dew heater, auto-exposure controls;
+   no fan. **The first `TEMPERATURE` read after opening is 0** (the real value about 0.75 s later): the driver skips
+   a 0.0 in the first 2 s, and the simulator does the same. A 10 ms dark: 0-115, so the 16-bit range is real
+   (MaxADU 65535). The Overview labels the camera with the first ZWO USB ID the hub lists (the EFW's `1F01` here):
+   the camera SDK reports no PID; a hub fix would match Windows' device name.
+   **The 2600MC Duo (2026-11-26, the user at the camera; probe JSON `zwoasi-20261126-214808.json` and, with
+   `--dark`, `…-214923.json`):** two SDK cameras. *Main sensor:* "ZWO ASI2600MC Duo", `03C3:2602`, 6248 x 4176,
+   3.76 µm, RGGB, bins 1-4, 16 bit, cooler, no ST-4; 21 controls: as the 2600MM's plus WB_R/B, MONO_BIN,
+   `FAN_ADJUST` (no `FAN_ON`), `PWRLED_BRIGNT` and `USBHUB_RESET`. The last three are never set (`asi.NEVER_SET`,
+   refused in the wrapper before the DLL): `USBHUB_RESET` would drop the guide sensor behind it. A 10 ms dark 0-129
+   at offset 1 (true 16 bit); bin 2 takes 3124 and 3120 wide, as the 2600MM. *Guide sensor:* "ZWO ASI220MM Mini",
+   `03C3:2209`, its own serial, 1920 x 1080, 4.0 µm, mono, bins 1-2, 12 bit **scaled to 16** (dark values multiples
+   of 16: MaxADU 65535 holds), ST-4, no cooler; gain 0..600, **exposure at most 10 s**, offset 0..1500 (default 100;
+   offset 50 gives a pedestal of about 3150, so 50 at opening suits it too). **Hot pixels against ZWO's own driver**
+   (ASI Camera (1) 6.5, 2 s dark, gain 100, offset 50, bin 1, cap on; the driver's setup dialog picks which camera):
+   main sensor 133 of ZWO's 146 hot pixels hot at the same place in the hub's frame, 3 or fewer mirrored, flipped,
+   rotated or shifted by 1-2 pixels (so the Bayer phase matches too); median 503 vs 502. Guide sensor 34 of 47, 6
+   or fewer otherwise; median 3168 vs 3152. **Unplug** (test hub `hub-asi`): mid-exposure (120 s dark), both
+   sensors "not found: unplugged, or no power?" within a second, back by themselves 4 and 6 s after the replug on
+   the same Alpaca numbers, the lost exposure as `CameraState` 5 (Error) until the next one; with the sensor cooled,
+   see "Safety". As the Duo reopened, its guide sensor once reported "not answering … opening it again" and was back
+   within a second. Frames from both afterwards. Simulators `asi2600mcduo` and `asiguide` (the 220MM Mini) now as
+   read. **The 2600MC Pro (2026-11-26 22:45, probe JSON `zwoasi-20261126-224534.json`, `--dark` `…-224538.json`):**
+   "ZWO ASI2600MC Pro", `03C3:260A`, 6248 x 4176, 3.76 µm, RGGB, bins 1-4, 16 bit, cooler, no ST-4; 18 controls:
+   the 2600MM's plus WB_R/B and MONO_BIN, no fan, no USB hub control. A 10 ms dark 0-148 (true 16 bit); bin 2 takes
+   3124 and 3120. **Hot pixels against ZWO's own driver** (as for the Duo): 674 of ZWO's 1200 hot pixels hot at the
+   same place in the hub's frame, 38 or fewer for any flip, rotation or 1-2 pixel shift; median 503 in both. The
+   simulator `asi2600mc` now as read. **All three of the user's ZWO cameras are read.**
 6. **Guide cameras:** the Duo's guide sensor first (it comes with `zwoasi`): frames for PHD2 or NINA's guider, then
    `PulseGuide` through the camera if step 1 shows a guide port, with the mount tracking and someone at the rig.
 7. **`playerone` and `qhy`:** steps 1, 2 and 5 again for each, from its own SDK; the hub work (steps 3 and 4) is

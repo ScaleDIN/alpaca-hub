@@ -4,6 +4,45 @@ What changed in each release of the Alpaca Hub and its drivers. Newest first. Ea
 `## <Hub | driver key> <version> (<date>)`: `packaging/build.py release` takes each new version's notes from here
 for the hub's update check, and refuses a release whose new versions have no entry.
 
+## zwoasi 0.1.0 (2026-11-29)
+- New driver: ZWO ASI cameras as Alpaca Cameras, through ZWO's own camera SDK (1.41). Tried on an ASI2600MM Pro
+  (frames in NINA, the cooler and Warm up), an ASI2600MC Duo, whose guide sensor appears as a camera of its own,
+  and an ASI2600MC Pro; frames from all three line up pixel for pixel with ZWO's own driver's. Other models so far on
+  simulated cameras only.
+- A camera unplugged and plugged back in comes back by itself. An exposure in progress is lost and reported as an
+  error, so the imaging program can take it again. A camera that stops cooling while unplugged (the 2600MC Duo
+  does) is reported with its cooler off, for the imaging program to switch on again; or, with "Re-cool after a
+  replug" turned on in the camera's settings, the hub switches it back on to the same target itself.
+- Frames are 16-bit, sent as ImageBytes when the imaging program asks for it (NINA does), else as the usual JSON.
+  Any frame area and binning the program asks for is delivered exactly as asked, from the right place on the sensor
+  (ZWO's SDK quietly moves a frame's start; the driver allows for it). A full frame at bin 2 has the same size as
+  with ZWO's own driver (3124 x 2088 on a 2600), so existing calibration frames still fit.
+- The cooler, its target and cooler power for imaging programs; with none connected, the page can run the cooler too.
+  Warm up raises the target step by step, keeping it just above the sensor, and switches the cooler off once the
+  sensor has reached the room's temperature (or the camera's highest target); it runs by itself when the hub stops
+  or the driver is turned off or updated while the sensor is cold.
+- The dew heater (the camera's window heater): on and off on the camera's page, and for imaging programs through
+  the camera's AntiDewHeater action (in NINA, with the Device Actions and Commands plugin).
+- The offset is set to 50 each time the camera is opened (ZWO's SDK starts at 1), changeable per camera on the
+  page; an imaging program can still set its own.
+- The camera's custom ID, set with ZWO's own tools, names its tab.
+- Guiding through the camera's guide port (ST-4) where it has one.
+- The fan and USB bandwidth are kept per camera on its page (where the camera has them) and set each time it is
+  opened; imaging programs can reach them through Alpaca's Action.
+- Needs Alpaca Hub 0.4.3 or newer.
+
+## Hub 0.4.3 (2026-11-29)
+- Download the logs (.zip) on the Overview, under Drivers: the hub's and its drivers' logs in one file, to send
+  with a bug report. No settings and no saved history.
+- A driver may take up to 2 minutes to start, not 30 s: on a slow PC, or with antivirus scanning each file it loads,
+  a driver could fail with "the driver process did not connect" although nothing was wrong with it.
+  If one still doesn't start in time, the message suggests adding the hub's folder to the antivirus's exceptions.
+- Large replies such as camera frames are passed on in pieces as they arrive, not held whole first, so a
+  26-megapixel frame goes through the hub in a fraction of a second without a large amount of memory.
+- A driver can take longer to stop when it needs to (a camera warming its sensor up first).
+- A USB device whose maker's SDK doesn't report its USB product ID (ZWO cameras) is shown with its own ID, matched
+  by its name in Windows, not with another device of the same maker's.
+
 ## zwoefw 0.1.2 (2026-11-25)
 - A filter wheel that keeps answering with an error (one ZWO's software doesn't explain, seen after the driver was
   updated) is closed and opened again by itself after three tries, as after an unplug, instead of staying stuck

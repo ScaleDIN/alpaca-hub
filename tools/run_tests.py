@@ -60,6 +60,10 @@ def run(unit, python):
 
 
 def main(argv=None):
+    if hasattr(sys.stdout, "reconfigure"):
+        # A failing file's output can hold characters the Windows console's code page can't print (2026-11-25: a
+        # U+FFFD crashed the summary and hid which test failed)
+        sys.stdout.reconfigure(errors="replace")
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("-j", "--jobs", type=int, default=min(8, os.cpu_count() or 2))
     ap.add_argument("--python", default=sys.executable, help="the Python to run the tests with")

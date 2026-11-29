@@ -6,6 +6,7 @@ answers the common ASCOM members, the management API and the page endpoints; the
 import io
 import json
 import logging
+import struct
 import threading
 import time
 import urllib.parse
@@ -35,7 +36,7 @@ ALPACA_PARAMS = (
     "Id State Value Name AveragePeriod SensorName Azimuth Altitude Slaved Axis Rate Duration Direction "
     "DeclinationRate RightAscensionRate DoesRefraction GuideRateDeclination GuideRateRightAscension SideOfPier "
     "SiteElevation SiteLatitude SiteLongitude SlewSettleTime TargetDeclination TargetRightAscension Tracking "
-    "TrackingRate UTCDate RightAscension Declination BinX BinY CCDTemperature CoolerOn FastReadout Gain NumX NumY "
+    "TrackingRate UTCDate RightAscension Declination BinX BinY CCDTemperature SetCCDTemperature CoolerOn FastReadout Gain NumX NumY "
     "Offset ReadoutMode StartX StartY SubExposureDuration Light").split()
 _CANON = {n.lower(): n for n in ALPACA_PARAMS}
 
@@ -49,6 +50,42 @@ def put_params(body):
             continue
         out[k.lower()] = v
     return out
+
+
+IMAGEBYTES = "application/imagebytes"
+CHUNK = 1 << 20
+_DIGITS = None             # b"0" .. b"65535", made the first time a frame is written as JSON
+
+
+def _json_column(col):
+    """One column of an ImageArray as JSON bytes: [v,v,...] (a table lookup per value, done in C)."""
+    global _DIGITS
+    if _DIGITS is None:
+        _DIGITS = [str(i).encode("ascii") for i in range(65536)]
+    return b"[" + b",".join(map(_DIGITS.__getitem__, col)) + b"]"
+
+
+class Frame:
+    """A camera frame for ImageArray / ImageBytes (REFACTOR.md "Frames through the hub"). data: array("H") of
+    width * height values row by row, as sensors and SDKs give them. Alpaca wants [x][y] (a column at a time), so
+    columns() makes each one as it is sent (array slicing, done in C): the frame is never copied whole again.
+    A camera's get() returns one of these for ImageArray; DeviceServer writes it out."""
+
+    def __init__(self, data, width, height):
+        if len(data) != width * height:
+            raise ValueError("frame size")
+        self.data, self.width, self.height = data, width, height
+
+    def columns(self):
+        w = self.width
+        for x in range(w):
+            yield self.data[x::w]
+
+
+def imagebytes_header(ctid, stid, width, height, error=0):
+    """The 44-byte ImageBytes header (metadata version 1): image element type Int32 (what ImageArray is in
+    ASCOM), sent as UInt16 (8), rank 2."""
+    return struct.pack("<11i", 1, error, ctid, stid, 44, 2, 8, 2, width, height, 0)
 
 
 class AlpacaError(Exception):
@@ -425,6 +462,8 @@ class _Handler(BaseHTTPRequestHandler):
             if put and m in ("commandblind", "commandbool", "commandstring"):
                 raise AlpacaError(NOT_IMPLEMENTED, "Raw commands are not supported")
             value = dev.put(m, p) if put else dev.get(m, p)
+            if isinstance(value, Frame):
+                return self._frame(p, value)
             return self._alpaca(p, value)
         except KeyError:
             return self._plain(400, f"Unknown {parts[2]} member {parts[4]!r}")
@@ -432,6 +471,70 @@ class _Handler(BaseHTTPRequestHandler):
             return self._plain(400, str(e))
         except AlpacaError as e:
             return self._alpaca(p, err=e.number, msg=e.message)
+
+    def _ctid(self, p):
+        try:
+            return int(p.get("clienttransactionid", "0"))
+        except ValueError:
+            return 0
+
+    def _frame(self, p, frame):
+        """ImageArray: as ImageBytes when the client accepts it (NINA asks for it), else as JSON written a column at
+        a time with chunked transfer encoding (its length isn't known until it is written)."""
+        ctid, stid = self._ctid(p), self.srv.next_txn()
+        if IMAGEBYTES in (self.headers.get("Accept") or "").lower():
+            header = imagebytes_header(ctid, stid, frame.width, frame.height)
+            self.send_response(200)
+            self.send_header("Content-Type", IMAGEBYTES)
+            self.send_header("Content-Length", str(len(header) + frame.width * frame.height * 2))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            if self.command == "HEAD":
+                return
+            out, n = [header], len(header)
+            for col in frame.columns():
+                b = col.tobytes()          # little-endian UInt16 on every platform the hub runs on
+                out.append(b)
+                n += len(b)
+                if n >= CHUNK:
+                    self.wfile.write(b"".join(out))
+                    out, n = [], 0
+            if out:
+                self.wfile.write(b"".join(out))
+            return
+        head = (f'{{"Type":2,"Rank":2,"ClientTransactionID":{ctid},"ServerTransactionID":{stid},'
+                f'"ErrorNumber":0,"ErrorMessage":"","Value":[').encode("ascii")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        if self.request_version == "HTTP/1.0":
+            # No chunked encoding for HTTP/1.0: the whole reply, then close
+            body = head + b",".join(_json_column(c) for c in frame.columns()) + b"]}"
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+            return
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        if self.command == "HEAD":
+            self.wfile.write(b"0\r\n\r\n")
+            return
+        out, n = [head], len(head)
+        for k, col in enumerate(frame.columns()):
+            b = (b"," if k else b"") + _json_column(col)
+            out.append(b)
+            n += len(b)
+            if n >= CHUNK:
+                self._chunk(b"".join(out))
+                out, n = [], 0
+        out.append(b"]}")
+        self._chunk(b"".join(out))
+        self.wfile.write(b"0\r\n\r\n")
+
+    def _chunk(self, data):
+        if data:
+            self.wfile.write(b"%x\r\n" % len(data) + data + b"\r\n")
 
     def _qr(self, p):
         urls = self.srv.public_urls()

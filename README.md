@@ -23,6 +23,9 @@ programs, updates and troubleshooting, with screenshots.
    | WandererBox Plus V3 | Switch, ObservingConditions | `AlpacaHub-wbox-…-Setup.exe` |
    | WandererCover V4-EC | CoverCalibrator | `AlpacaHub-wcover-…-Setup.exe` |
    | Optec Gemini / Hercules, FocusLynx / ThirdLynx | Focuser, Rotator | `AlpacaHub-optec-…-Setup.exe` |
+   | ZWO EAF | Focuser | `AlpacaHub-zwoeaf-…-Setup.exe` |
+   | ZWO EFW | FilterWheel | `AlpacaHub-zwoefw-…-Setup.exe` |
+   | ZWO ASI cameras | Camera | `AlpacaHub-zwoasi-…-Setup.exe` |
 
 2. **Install the hub first**, then the drivers (Windows 10 or 11, 64-bit). The installers aren't code-signed yet,
    so Windows may warn about an unknown publisher: *More info*, then *Run anyway*. The hub's installer offers to start
@@ -48,8 +51,9 @@ are welcome; a new driver is a folder of its own ([docs/WRITING-DRIVERS.md](docs
   and can be installed, updated or removed while the hub runs (Overview's Drivers list). A driver that crashes or
   hangs is restarted on its own; the other devices carry on.
 - Drivers: `nitecrawler` (Moonlite NiteCrawler: Focuser + Rotator), `wbox` (WandererBox Plus V3: Switch +
-  ObservingConditions), `wcover` (WandererCover V4-EC: CoverCalibrator), and `optec` (Optec FocusLynx / ThirdLynx and
-  Gemini / Hercules), each in `drivers/`. The hub itself has no driver.
+  ObservingConditions), `wcover` (WandererCover V4-EC: CoverCalibrator), `optec` (Optec FocusLynx / ThirdLynx and
+  Gemini / Hercules), `zwoeaf` (ZWO EAF: Focuser), `zwoefw` (ZWO EFW: FilterWheel) and `zwoasi` (ZWO ASI cameras:
+  Camera), each in `drivers/`. The hub itself has no driver.
 - Checked on the real devices through the hub: ConformU passes on the NiteCrawler's Focuser and Rotator, the box's
   ObservingConditions and Switch (apart from ConformU's known issue for a switch with a negative minimum), and the
   Hercules' Focuser and Rotator (firmware 1.3.1 and 2.0.1). The FocusLynx / ThirdLynx side is checked against its

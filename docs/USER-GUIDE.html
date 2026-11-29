@@ -24,7 +24,7 @@ them over Alpaca, and shows the status page. It has no device drivers of its own
 <li><b>A driver for each kind of device</b> (<code>AlpacaHub-&lt;driver&gt;-&lt;version&gt;-Setup.exe</code>), for example
 <code>wcover</code> (WandererCover V4-EC flat panel), <code>wbox</code> (WandererBox Plus V3), <code>nitecrawler</code>
 (Moonlite NiteCrawler), <code>optec</code> (Optec Gemini / Hercules, FocusLynx / ThirdLynx), <code>zwoeaf</code> (ZWO EAF
-focuser) and <code>zwoefw</code> (ZWO EFW filter wheel). Install the hub first, then the drivers you need, in any order,
+focuser), <code>zwoefw</code> (ZWO EFW filter wheel) and <code>zwoasi</code> (ZWO ASI cameras). Install the hub first, then the drivers you need, in any order,
 while the hub runs or not.</li>
 </ul>
 <p>Drivers go to <code>%ProgramData%\AlpacaHub\drivers</code>. Each driver runs in its own process: if one fails, the hub
@@ -90,7 +90,8 @@ connected to the devices concerned.</li>
 <li><b>Drivers</b>: every driver with its version and state (running, restarting, failed, off, refused).
 <b>Turn off</b> stops a driver and frees its ports until you turn it on again. A driver that failed several times
 shows its last log lines and <b>Try again</b>. A newer version that waits for programs to disconnect shows
-<b>Switch now</b>.</li>
+<b>Switch now</b>. <b>Download the logs (.zip)</b> under the list puts the hub's and every driver's logs in one file,
+to send with a bug report (no settings, no saved history).</li>
 <li><b>The chart of everything</b> and <b>Saved history</b>: every device's readings on one time axis, and each
 device's 1-minute averages saved to a file per day (kept 1 to 365 days, one setting for all), listed by device name
 with Download and Open folder.</li>
@@ -99,7 +100,7 @@ with Download and Open folder.</li>
 <a href="#updates">Updates</a>).</li>
 </ul>
 
-<h2>ZWO focusers and filter wheels</h2>
+<h2>ZWO cameras, focusers and filter wheels</h2>
 <ul>
 <li>The <b>EAF</b> and <b>EFW</b> are reached through ZWO's own software library (included with their drivers), on USB.
 Settings stored in them (maximum step, reverse, backlash, one-way rotation, their custom ID) are set with ZWO's own
@@ -107,7 +108,20 @@ drivers or tools; the hub only reads them.</li>
 <li>A filter wheel's <b>filter names and focus offsets</b> are set on its tab and kept in the hub for that wheel, so
 every imaging program sees the same ones.</li>
 <li><b>Don't use ZWO's own ASCOM driver at the same time</b>: it can open a focuser or wheel the hub already holds, and
-then two programs move it. The hub's tab says "moved by another program" when that happens.</li>
+then two programs move it. The hub's tab says "moved by another program" when that happens. The same goes for
+ZWO's ASCOM camera driver and a camera the hub holds.</li>
+<li><b>ASI cameras</b> (driver <code>zwoasi</code>) are reached through ZWO's camera library, on USB. Frames are
+taken by your imaging program; the camera's tab shows the last one. A camera with a guide sensor (the ASI2600MC Duo)
+shows it as a camera of its own.</li>
+<li><b>The cooler</b>: on, off and its target on the camera's tab, or from the imaging program. <b>Warm up</b> raises
+the target step by step and switches the cooler off once the sensor has reached the room's temperature. While a
+program is connected it owns the cooler; only Warm up and Off stay on the tab. When the hub stops, or the driver is
+turned off or updated, a cooled sensor is warmed up first.</li>
+<li><b>The dew heater</b> (the window heater): on and off on the tab, and for imaging programs through the camera's
+<code>AntiDewHeater</code> Action (in NINA, with the Device Actions and Commands plugin).</li>
+<li><b>Camera settings</b>, kept per camera and set each time it is opened: the offset at opening (50 unless you
+change it; a program can still set its own), the fan and USB bandwidth where the camera has them, the warm-up rate,
+and <b>Re-cool after a replug</b> (off unless turned on).</li>
 </ul>
 
 <h2 id="programs">Alpaca programs</h2>
@@ -161,7 +175,9 @@ Network &amp; internet)? If you pressed Cancel at the firewall question, or left
 installing: Start menu → <b>Allow network access (firewall)</b>. It asks for administrator rights, removes the rules
 that block the hub and allows it on private networks again (never on public ones).</li>
 <li><b>A driver keeps restarting or failed</b>: Overview shows why and its last log lines; the full log is
-<code>logs\&lt;driver&gt;.log</code> in the settings folder.</li>
+<code>logs\&lt;driver&gt;.log</code> in the settings folder. On a slow PC, or with antivirus checking each file a
+driver loads, a driver can take a while to start; the hub waits up to 2 minutes for it.</li>
+<li><b>Asking for help</b>: <b>Download the logs (.zip)</b> under Overview → Drivers and attach the file.</li>
 <li><b>A ZWO focuser or filter wheel answers slowly</b> (moves start late, Halt takes a second or more): is it on the
 same USB hub as a USB serial adapter that is in use (an FTDI chip, such as the Optec Gemini's)? Move it to another
 USB port or hub.</li>

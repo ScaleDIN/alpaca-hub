@@ -75,4 +75,23 @@ Settings are saved per device, by its serial number where it has one. They come 
 - **Stored settings, read-only:** device type, maximum travel, backlash, home at power-up and temperature
   compensation are shown under *Hub* as Optec's own software set them. The hub never changes them.
 
+## ZWO ASI cameras
+
+- **Frames are taken by your imaging program.** The page shows the last frame and its details (size, binning,
+  when it was taken) until the next exposure starts.
+- **Cooler:** on or off, its target temperature, and *Warm up*, which raises the target step by step and switches
+  the cooler off once the sensor has reached the room's temperature. While an imaging program is connected it owns
+  the cooler: only *Warm up* and *Off* stay on the page, for packing up. When the hub stops, or the driver is turned
+  off or updated, a cooled sensor is warmed up first.
+- **Dew heater** (the camera's window heater): on and off here at any time, and for imaging programs through the
+  camera's *AntiDewHeater* Action (in NINA, with the Device Actions and Commands plugin).
+- **A chart** of the sensor temperature, cooler power and target.
+- **Camera settings**, kept per camera by its serial number and set each time it is opened: the offset at opening
+  (50 unless you change it; an imaging program can still set its own), the fan and USB bandwidth (where the camera
+  has them), the warm-up rate, and *Re-cool after a replug* (off unless you turn it on: a camera that was unplugged
+  and plugged back in gets its cooler switched on again to the same target).
+- A camera with a second sensor for guiding (the ASI2600MC Duo) shows it as a camera of its own. The custom ID set
+  with ZWO's tools names the tab.
+- Don't use ZWO's own ASCOM camera driver for the same camera at the same time.
+
 Next: [Imaging programs](5-alpaca-programs.md)

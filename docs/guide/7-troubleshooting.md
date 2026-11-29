@@ -20,7 +20,8 @@ and plugging it back in frees it. If it's a port you don't need the hub for, *Ig
 
 **A driver keeps restarting, or failed**
 The Overview shows why and its last log lines. The full log is `logs\<driver>.log` in the settings folder (Start menu
-› *Settings and log folder*).
+› *Settings and log folder*). On a slow PC, or with antivirus checking each file a driver loads, a driver can take a
+while to start; the hub waits up to 2 minutes for it.
 
 **My imaging program lost a device after an update**
 A driver update waits for the program to disconnect; *Switch now* forces it. The program gets the device back with
@@ -30,6 +31,6 @@ the same number. If it doesn't reconnect by itself, connect it again in the prog
 They have no serial number, so the hub tells them apart by their USB socket. Keep each on its own socket.
 
 **Still stuck?** Open an [issue](https://github.com/ScaleDIN/alpaca-hub/issues) with the hub's version, the device,
-and what the Overview shows. The logs in the settings folder help.
+and what the Overview shows. Attach the logs: *Download the logs (.zip)* under *Drivers* on the Overview.
 
 [Back to the guide](README.md)

@@ -205,7 +205,10 @@ class DriverHost:
         inst.number = number
         self.instances[inst.slug] = inst
         log.info("started %s (%s) on %s", inst.slug, inst.title, info.device)
-        return {"slug": inst.slug, "title": inst.title, "local_port": inst.local_port}
+        r = {"slug": inst.slug, "title": inst.title, "local_port": inst.local_port}
+        if getattr(inst, "stop_s", None):
+            r["stop_s"] = inst.stop_s
+        return r
 
     def c_stop(self, slug):
         inst = self.instances.pop(slug, None)
