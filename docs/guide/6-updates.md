@@ -11,6 +11,9 @@ new in each.
 
 ![The Updates setting at the bottom of the Overview](img/updates.png)
 
+The same list names every published driver. The ones you don't have are under
+[Available drivers](3-overview.md#available-drivers) on the Overview; they are never installed unless you ask.
+
 **What it sends:** one request for the list, with nothing in it but the hub's version number. No device, computer or
 user details.
 

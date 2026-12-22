@@ -1,5 +1,6 @@
 """The hub's update check (UPDATES-PLAN.md, step 3): reads the published version list now and then, and says on the
-Overview when a newer hub or a newer version of an installed driver exists. It installs nothing.
+Overview when a newer hub or a newer version of an installed driver exists. The same list names every published
+driver, so the Overview also shows the ones not installed here (Available drivers). It installs nothing by itself.
 
 The list (releases.json, written by packaging/release.py) is read from FEED_URL: once shortly after the hub starts,
 if the last check is a day old, then once a day, and when "Check now" is pressed. The request carries nothing but the
@@ -27,6 +28,7 @@ import urllib.request
 
 from . import VERSION
 from .api import API_VERSION
+from .catalog import KEY_RE
 
 log = logging.getLogger("hub.updates")
 
@@ -87,6 +89,16 @@ def _entry(e):
             else "", "size": e.get("size") if isinstance(e.get("size"), int) and 0 < e["size"] <= MAX_INSTALLER else 0}
 
 
+def _blocked(e, hub_version, newest_hub, api):
+    """Why driver entry e can't be installed on this hub yet, or ""."""
+    if e["api"] is not None and e["api"] != api:
+        return f"written for hub API {e['api']}; this hub has API {api}"
+    if e["min_hub"] and vt(e["min_hub"]) > (vt(hub_version) or (0,)):
+        return (f"needs Alpaca Hub {e['min_hub']} or newer: update the hub first"
+                if vt(newest_hub) >= vt(e["min_hub"]) else f"needs Alpaca Hub {e['min_hub']} or newer")
+    return ""
+
+
 def compare(feed, hub_version, drivers, api=API_VERSION):
     """What is newer in feed than what runs here: [{"kind": "hub"|"driver", "key", "title", "installed", "version",
     "date", "notes", "url", "blocked"}]. drivers: {key: (installed version, title)}. Only drivers installed here are
@@ -104,28 +116,42 @@ def compare(feed, hub_version, drivers, api=API_VERSION):
         e = _entry(listed.get(key))
         if not e or vt(mine) is None or vt(e["version"]) <= vt(mine):
             continue
-        blocked = ""
-        if e["api"] is not None and e["api"] != api:
-            blocked = f"written for hub API {e['api']}; this hub has API {api}"
-        elif e["min_hub"] and vt(e["min_hub"]) > hub_v:
-            blocked = (f"needs Alpaca Hub {e['min_hub']} or newer: update the hub first"
-                       if vt(newest_hub) >= vt(e["min_hub"]) else f"needs Alpaca Hub {e['min_hub']} or newer")
         out.append({"kind": "driver", "key": key, "title": e["title"] or title or key, "installed": mine,
-                    "blocked": blocked,
+                    "blocked": _blocked(e, hub_version, newest_hub, api),
                     **{k: e[k] for k in ("version", "date", "notes", "url", "file", "sha256", "size")}})
     return out
 
 
+def not_here(feed, hub_version, known, api=API_VERSION):
+    """The published drivers that aren't on this PC, by title: the same fields as compare()'s, "installed" "".
+    known: the keys of every driver here, turned off and refused ones too."""
+    h = _entry(feed.get("hub"))
+    newest_hub = h["version"] if h else hub_version
+    listed = feed.get("drivers") if isinstance(feed.get("drivers"), dict) else {}
+    out = []
+    for key, raw in listed.items():
+        e = _entry(raw)
+        if not e or key in known or not KEY_RE.match(key):
+            continue
+        out.append({"kind": "driver", "key": key, "title": e["title"] or key, "installed": "",
+                    "blocked": _blocked(e, hub_version, newest_hub, api),
+                    **{k: e[k] for k in ("version", "date", "notes", "url", "file", "sha256", "size")}})
+    return sorted(out, key=lambda a: a["title"].lower())
+
+
 class Updates:
     """The check's state and its thread (run). enabled() and installed() are asked at each check: the Overview's
-    setting, and {key: (version, title)} of the drivers here."""
+    setting, and {key: (version, title)} of the drivers here. known(): the keys of every driver here, built-in ones
+    too (default: installed()'s), or None when that isn't known, and then no others are listed."""
 
-    def __init__(self, config_dir, enabled, installed, url=None, fetcher=fetch, clock=time.time, runner=None):
+    def __init__(self, config_dir, enabled, installed, url=None, fetcher=fetch, clock=time.time, runner=None,
+                 known=None):
         # ALPACA_HUB_UPDATE_FEED overrides the built-in address ("" = none): the test runner sets it, so tests never go
         # online
         self.url = os.environ.get("ALPACA_HUB_UPDATE_FEED", FEED_URL) if url is None else url
         self.enabled = enabled
         self.installed = installed
+        self.known = known or (lambda: set(self.installed()))
         self.fetcher = fetcher
         self.clock = clock
         self.path = os.path.join(config_dir, "updates.json")
@@ -219,13 +245,33 @@ class Updates:
             log.debug("update list not usable: %s", e)
             return []
 
+    def not_installed(self):
+        """The published drivers that aren't here (the Overview's Available drivers)."""
+        try:
+            known = self.known()
+            return not_here(self.feed, VERSION, known) if self.feed and known is not None else []
+        except Exception as e:
+            log.debug("driver list not usable: %s", e)
+            return []
+
+    def _forget_finished(self):
+        """Drops the progress of installers whose version is here now, so a driver uninstalled later can be
+        installed again."""
+        here = self.installed()
+        with self._lock:
+            for k in [k for k, v in self.installs.items() if v["state"] == "started" and k in here
+                      and (vt(here[k][0]) or (0,)) >= vt(v["version"])]:
+                del self.installs[k]
+
     def status(self):
-        """For hub.json: the Overview's Updates line and setting."""
+        """For hub.json: the Overview's Updates line and setting, and its Available drivers."""
+        self._forget_finished()
         with self._lock:
             installs = {k: dict(v) for k, v in self.installs.items()}
         return {"enabled": bool(self.enabled()), "address": bool(self.url), "checking": self.checking,
                 "last_check": self.last_check, "last_ok": self.last_ok, "error": self.error,
-                "available": self.available() if self.enabled() else [], "installs": installs}
+                "available": self.available() if self.enabled() else [],
+                "not_installed": self.not_installed() if self.enabled() else [], "installs": installs}
 
     # ---------------------------------------------------------------- installing (step 4)
     def clean(self):
@@ -249,7 +295,7 @@ class Updates:
         an error text, or "" when it has started."""
         if not self.enabled():
             return "the update check is off"
-        item = next((a for a in self.available() if a["key"] == key), None)
+        item = next((a for a in self.available() + self.not_installed() if a["key"] == key), None)
         if item is None:
             return f"no update for {key}"
         if item["blocked"]:

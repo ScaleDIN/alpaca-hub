@@ -31,7 +31,8 @@ The hub's installer offers three options:
 | Let phones and other computers use the devices | A firewall rule for **Private** networks only, so a phone or another PC at home can reach the hub. |
 
 Then run the driver installers, in any order. They can be installed while the hub runs: it picks a new driver up
-within seconds.
+within seconds. Or install only the hub, start it, and pick the drivers on its page under
+[Available drivers](3-overview.md#available-drivers) (needs the PC to be online).
 
 Removing: Windows *Settings › Apps*, "Alpaca Hub" for the hub, "Alpaca Hub driver: …" for each driver. Removing the
 hub leaves the drivers installed.

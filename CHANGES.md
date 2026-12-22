@@ -4,6 +4,11 @@ What changed in each release of the Alpaca Hub and its drivers. Newest first. Ea
 `## <Hub | driver key> <version> (<date>)`: `packaging/build.py release` takes each new version's notes from here
 for the hub's update check, and refuses a release whose new versions have no entry.
 
+## Hub 0.4.4 (2026-12-22)
+- Available drivers on the Overview, under Drivers: the published drivers that aren't on this PC, each with its
+  version, date, size and notes, to install (on the hub's PC) or download. They come from the same list as the
+  updates, read once a day or with Check now; nothing more is sent, and nothing is installed unless you ask.
+
 ## zwoasi 0.1.0 (2026-11-29)
 - New driver: ZWO ASI cameras as Alpaca Cameras, through ZWO's own camera SDK (1.41). Tried on an ASI2600MM Pro
   (frames in NINA, the cooler and Warm up), an ASI2600MC Duo, whose guide sensor appears as a camera of its own,

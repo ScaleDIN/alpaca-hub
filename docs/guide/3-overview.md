@@ -63,6 +63,14 @@ Every installed driver, with its version and state: running, starting, restartin
 - **Download the logs (.zip)** under the list puts the hub's and every driver's logs in one file, to send with a
   bug report. It holds no settings and no saved history.
 
+## Available drivers
+
+The published drivers that aren't on this PC, so you can see what else the hub supports and pick what you need. Fold
+it open for each one's version, date, size and notes. **Install** (on the hub's PC) downloads and runs its installer,
+as for an [update](6-updates.md#installing-an-update); **Download** only fetches the file. The list comes with the
+update check: a new driver shows up within a day, or with **Check now** at the bottom. With the check off, or once
+every published driver is installed, the section isn't there.
+
 ## Serial ports
 
 Fold it open to see every COM port and what the hub made of it: in use (by which device), no driver for its USB

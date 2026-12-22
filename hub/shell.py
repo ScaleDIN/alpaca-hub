@@ -63,6 +63,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 .upd button:hover:not(:disabled){border-color:var(--acc)}.upd button:disabled{opacity:.6}
 .upd a{color:var(--acc);white-space:nowrap;font-size:13px;margin-left:6px}
 .upd pre{white-space:pre-wrap;font:inherit;font-size:13px;color:var(--mut);margin:4px 0 0}
+.drv a{color:var(--acc);white-space:nowrap;font-size:13px;align-self:center}
 .uset{max-width:900px;display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;font-size:14px}
 .uset>a{color:var(--acc);white-space:nowrap}
 .uset label{display:flex;align-items:center;gap:6px;cursor:pointer}.uset .s{color:var(--mut);font-size:13px}
@@ -207,11 +208,12 @@ function render() {
     <span class="al">${esc(d.up ? d.summary.text : 'not answering')}${al(d.slug) ? ' — Alpaca ' + esc(al(d.slug)) : ''}</span></div>`).join('')
       + (hub.alpaca_numbers && !hub.alpaca_numbers.tidy ? `<div class="uset" style="margin:0 0 10px"><span class="s">${hub.alpaca_numbers.absent ? `Alpaca numbers are kept for ${hub.alpaca_numbers.absent} device${hub.alpaca_numbers.absent > 1 ? 's' : ''} not here` : 'The Alpaca numbers have gaps'}, so new devices get higher numbers.</span><button id="alpRenum"${hub.alpaca_numbers.in_use ? ' disabled title="An Alpaca program is connected"' : ''}>Renumber Alpaca numbers</button></div>` : '')
       + (hub.tab_order_saved ? '<div class="uset" style="margin:0 0 10px"><span class="s">The tabs are in the order you dragged them.</span><button id="tabReset">Reset order</button></div>' : '')
-    : !(hub.drivers || []).length ? '<p class="empty">No drivers installed yet. Install the driver for each of your devices (AlpacaHub-&lt;device&gt;-Setup.exe): it appears below within seconds, and its device here on the next scan.</p>'
+    : !(hub.drivers || []).length ? '<p class="empty">No drivers installed yet. Install the driver for each of your devices, from Available drivers below or with its own installer (AlpacaHub-&lt;device&gt;-Setup.exe): its device appears here on the next scan.</p>'
     : hub.last_scan && !(hub.ports || []).length ? '<p class="empty">No serial ports on this PC. Is the device plugged in by USB, and powered? It appears here within about 15 s.</p>'
     : '<p class="empty">Looking for devices on the serial ports… Plug one in and it appears here within about 15 s.</p>')
     + (hub.stuck || []).map((p) => `<p class="note">⚠ ${esc(p)} is stuck inside Windows' serial driver. The hub tries it again when the driver lets go; if that takes more than a few minutes, unplug that device's USB cable and plug it back in.</p>`).join('')
     + driversList()
+    + availableList()
     + '<div class="uset" style="margin:6px 0 0"><a href="hub/logs.zip" download>Download the logs (.zip)</a><span class="s">The logs of the hub and its drivers, for a bug report. No settings or saved history.</span></div>'
     + portsList()
     + updatesSetting()
@@ -264,6 +266,7 @@ function render() {
     tick();
   };
   const pd = $('ports'); if (pd) pd.ontoggle = () => { portsOpen = pd.open; };
+  const av = $('avail'); if (av) av.ontoggle = () => { availOpen = av.open; };
   const ud = $('updLine'); if (ud) ud.ontoggle = () => { updOpen = ud.open; };
   const uc = $('updOn'); if (uc) uc.onchange = () => updPost('hub/updates', 'on=' + (uc.checked ? '1' : '0'));
   const un = $('updNow'); if (un) un.onclick = () => { un.disabled = true; updPost('hub/updates/check', ''); };
@@ -312,6 +315,7 @@ function installState(x, st) {
     : st.state == 'checking' ? 'Checking the download…'
     : st.state == 'starting' ? 'Starting the installer: answer Windows\' administrator prompt.'
     : st.state == 'started' ? (x.kind == 'hub' ? 'The installer is running. The hub stops, updates and starts again; this page reloads when it answers.'
+      : !x.installed ? 'The installer is running. The driver appears under Drivers when it has finished.'
       : 'The installer is running. The driver switches to the new version when it has finished (when no program is connected to its devices).')
     : st.state == 'failed' ? `Not installed: ${st.error}.` : '';
   return t ? `<div class="${st.state == 'failed' ? 'why' : 's'}">${esc(t)}</div>` : '';
@@ -336,13 +340,13 @@ function updatesLine() {
       : 'Install on the hub\'s PC: open this page there, or download each installer and run it there.') + '</p></details>';
 }
 async function installUpdate(b) {
-  const x = ((hub.updates || {}).available || []).find((y) => y.key == b.dataset.key);
+  const u = hub.updates || {}, x = (u.available || []).concat(u.not_installed || []).find((y) => y.key == b.dataset.key);
   if (!x) return;
   const msg = x.kind == 'hub'
     ? `Install ${x.title} ${x.version}? The hub stops, updates and starts again: ${x.in_use ? 'the Alpaca programs connected now lose' : 'Alpaca programs lose'} their devices for about a minute.`
     : `Install ${x.title} ${x.version}?` + (x.in_use ? ' An Alpaca program is connected to its devices: the new version takes over when it disconnects (or with Switch now under Drivers).' : '');
   if (!confirm(msg)) return;
-  b.disabled = true; updOpen = true;
+  b.disabled = true; if (x.installed) updOpen = true;
   const r = await fetch('hub/updates/install', { method: 'POST', headers: { 'X-Hub-Page': '1', 'Content-Type': 'application/x-www-form-urlencoded' },
     body: 'key=' + encodeURIComponent(x.key) }).catch(() => null);
   if (r && !r.ok) { try { alert((await r.json()).error || r.statusText); } catch (e) { alert(await r.text()); } }
@@ -392,6 +396,35 @@ function driversList() {
     return `<div class="drv"><span class="dot ${dot}"></span><h3>${esc(p.title || p.name)} <span class="s">${esc(p.version)} · ${esc(p.source)}</span></h3>
       <span class="bt">${buttons}</span><span class="st">${esc(parts.join(' · '))}</span>${why}${upd}${renum}${logs}</div>`;
   }).join('');
+}
+// Overview's Available drivers: the published ones that aren't on this PC (hub/updates.py not_here), to choose from.
+// Folded to one line that names them, open while no driver is installed at all.
+let availOpen = null;
+function availableList() {
+  const u = hub.updates, none = !(hub.drivers || []).length;
+  if (!u || !u.address) return '';
+  const a = u.not_installed || [];
+  if (!a.length) {
+    if (!none || (u.on && !u.enabled)) return '';       // everything is installed, or a simulated hub
+    return '<h2 class="dh">Available drivers</h2><p class="note" style="margin-top:0">' + (!u.enabled ? 'Turn on Check for updates online below to list the published drivers here.'
+      : u.checking ? 'Reading the list of published drivers…' : u.last_ok ? 'The published list has no drivers for this hub.'
+      : u.error ? 'The list of published drivers couldn\'t be read (see Updates below).' : 'The published drivers are listed here after the first check, about a minute after the hub starts, or press Check now below.') + '</p>';
+  }
+  const ins = u.installs || {}, busy = Object.values(ins).some((s) => UPD_BUSY.includes(s.state));
+  return `<details class="ports" id="avail"${(availOpen === null ? none : availOpen) ? ' open' : ''}><summary class="dh">Available drivers <span class="s">${a.length} not installed: ${esc(a.map((x) => x.title).join(', '))}</span></summary>`
+    + a.map((x) => {
+      const st = ins[x.key] && ins[x.key].version == x.version ? ins[x.key] : null;
+      const can = hub.local && !x.blocked && x.file && !(st && UPD_BUSY.includes(st.state));
+      const note = 'new:' + x.key;
+      return `<div class="drv"><span class="dot off"></span><h3>${esc(x.title)} <span class="s">${esc(x.version)}</span></h3><span class="bt">`
+        + (/^https:\/\//.test(x.url || '') && !x.blocked ? `<a href="${esc(x.url)}" rel="noopener">Download</a>` : '')
+        + (can ? `<button class="uins" data-key="${esc(x.key)}"${busy ? ' disabled' : ''}>${st ? 'Try again' : 'Install'}</button>` : '')
+        + `</span><span class="st">not installed${x.date ? ' · released ' + esc(x.date) : ''}${x.size ? ' · ' + (x.size / 1e6).toFixed(1) + ' MB' : ''}</span>`
+        + (x.blocked ? `<span class="why">${esc(x.blocked[0].toUpperCase() + x.blocked.slice(1))}.</span>` : '')
+        + (st ? `<span class="why">${installState(x, st)}</span>` : '')
+        + (x.notes ? `<details data-name="${esc(note)}"${openLogs.has(note) ? ' open' : ''}><summary>About this version</summary><pre>${esc(x.notes)}</pre></details>` : '') + '</div>';
+    }).join('')
+    + `<p class="note" style="margin-top:6px">Published drivers that aren't on this PC: install only the ones for devices you have. ${hub.local ? 'Install downloads the installer, checks it against the published list and runs it; Windows asks for administrator rights.' : 'Install on the hub\'s PC: open this page there, or download the installer and run it there.'}</p></details>`;
 }
 // The hub's version when this page loaded: a hub updated from here (or any other way) has a new page, so reload.
 let pageVersion = null;

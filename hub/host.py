@@ -184,6 +184,7 @@ class Hub:
         self.show_folder = _show_folder       # the Overview's Open folder (a stand-in in the tests)
         # The update check: a simulated hub only checks when it's given a feed address (the tests, a trial run).
         self.updates = Updates(self.config_dir, url=update_feed, installed=self._installed_drivers,
+                               known=self._known_drivers,
                                enabled=lambda: bool(self.settings.update_check)
                                and (not simulated or update_feed is not None))
         self.scanning = False                 # a scan pass is running (the Overview's "Scan now" shows it)
@@ -1258,6 +1259,11 @@ class Hub:
             return {}
         return {d["name"]: (d.get("update") or d["version"], d.get("title") or d["name"])
                 for d in self.supervisor.info() if d.get("source") in ("installed", "source")}
+
+    def _known_drivers(self):
+        """The keys of every driver here (turned off, refused and built-in ones too), for the Overview's Available
+        drivers; None without a supervisor (drivers inside the hub's process: nothing can be installed)."""
+        return {d["name"] for d in self.supervisor.info()} if self.supervisor is not None else None
 
     def set_update_check(self, on):
         """The Overview's "Check for updates online". Turned on, it checks straight away."""

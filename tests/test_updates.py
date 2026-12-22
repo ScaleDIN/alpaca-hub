@@ -64,6 +64,24 @@ class CompareTest(unittest.TestCase):
         self.assertIn("hub API 2", U.compare(feed, VERSION, HERE_DRIVERS)[0]["blocked"])
 
 
+class NotHereTest(unittest.TestCase):
+    """The published drivers that aren't on this PC (the Overview's Available drivers)."""
+
+    def test_only_drivers_not_here_by_title(self):
+        feed = {"feed": 1, "hub": {"version": NEWER_HUB}, "drivers": {
+            "zeta": {"version": "1.0.0", "title": "alpha", "min_hub": NEWER_HUB},
+            "beta": {"version": "0.1.0", "title": "Beta", "api": 1, "size": 7, "notes": "- New."},
+            "apitwo": {"version": "1.0.0", "title": "Gamma", "api": 2},
+            "optec": {"version": "9.0.0"}, "../x": {"version": "1.0.0"}, "broken": {"version": "soon"}, "text": "no"}}
+        found = U.not_here(feed, VERSION, {"optec"})
+        self.assertEqual([a["key"] for a in found], ["zeta", "beta", "apitwo"])
+        self.assertIn("update the hub first", found[0]["blocked"])
+        self.assertEqual((found[1]["blocked"], found[1]["installed"], found[1]["size"], found[1]["notes"]),
+                         ("", "", 7, "- New."))
+        self.assertIn("hub API 2", found[2]["blocked"])
+        self.assertEqual(U.not_here({"feed": 1, "drivers": []}, VERSION, set()), [])
+
+
 class Server:
     """A local list server that remembers each request's headers."""
 
@@ -182,6 +200,7 @@ class UpdatesTest(unittest.TestCase):
         t2.join(5)
         self.assertEqual(len(self.calls), 2)
         self.assertEqual(u.status()["available"], [])
+        self.assertEqual(u.status()["not_installed"], [])
 
     def test_no_address_checks_nothing(self):
         u = self.make(url="")
@@ -269,6 +288,25 @@ class InstallTest(unittest.TestCase):
         self.assertIn("no file, size or SHA-256", self.u.install("optec"))
         self.assertEqual(self.ran, [])
 
+    def test_a_driver_not_here_is_installed_and_can_be_again_after_an_uninstall(self):
+        here = {}
+        self.u.installed = lambda: here
+        self.assertEqual([a["key"] for a in self.u.status()["not_installed"]], ["optec", "wbox"])
+        self.assertIn("needs Alpaca Hub 99.0", self.u.install("wbox"))
+        self.assertEqual(self.ran, [])
+        self.assertEqual(self.u.install("optec"), "")
+        self.assertEqual(self.wait_state("optec")["state"], "started")
+        self.assertEqual((self.ran[0][1], self.ran[0][2]), ("/SILENT /SP- /NORESTART", self.drv_exe))
+        here["optec"] = ("1.0.2", "Optec")                       # the installer finished
+        st = self.u.status()
+        self.assertEqual([a["key"] for a in st["not_installed"]], ["wbox"])
+        self.assertEqual(st["installs"], {})
+        self.assertIn("no update for", self.u.install("optec"))
+        del here["optec"]                                        # uninstalled again: offered afresh
+        self.assertEqual(self.u.status()["not_installed"][0]["key"], "optec")
+        self.assertEqual(self.u.install("optec"), "")
+        self.wait_state("optec")
+
     def test_one_at_a_time_and_a_cancelled_prompt(self):
         gate = threading.Event()
 
@@ -350,6 +388,22 @@ class HubTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as e:
             self.post("/hub/updates", b"on=0", page=False)
         self.assertEqual(e.exception.code, 403)
+
+    def test_available_drivers_are_the_ones_the_hub_doesnt_have(self):
+        h = self.start(update_feed=self.srv.url)
+        h.updates.check()
+        self.assertEqual(self.get("/hub.json")["updates"]["not_installed"], [], "no supervisor: nothing to install")
+
+        class Sup:                                               # turned off, refused and built-in ones count as here
+            def info(self):
+                return [{"name": n, "version": "1.0.0", "source": s, "state": st} for n, s, st in
+                        (("optec", "installed", "off"), ("wbox", "installed", "refused"),
+                         ("wcover", "built in", "running"), ("nitecrawler", "source", "running"))]
+        h.supervisor = Sup()
+        try:
+            self.assertEqual([a["key"] for a in self.get("/hub.json")["updates"]["not_installed"]], ["thermo"])
+        finally:
+            h.supervisor = None
 
     def test_install_through_the_hub(self):
         self.start(update_feed=self.srv.url)
