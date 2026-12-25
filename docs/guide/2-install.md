@@ -14,7 +14,7 @@ From the [latest release](https://github.com/ScaleDIN/alpaca-hub/releases/latest
 
 - **The hub:** `AlpacaHub-<version>-Setup.exe`.
 - **A driver for each kind of device you have:** `AlpacaHub-<driver>-<version>-Setup.exe`, where the driver is
-  `nitecrawler`, `wbox`, `wcover`, `optec`, `zwoeaf`, `zwoefw` or `zwoasi`
+  `nitecrawler`, `wbox`, `wcover`, `optec`, `pegasus`, `zwoeaf`, `zwoefw` or `zwoasi`
   ([which is which](README.md#supported-devices)).
 
 ## 2. Install the hub, then the drivers

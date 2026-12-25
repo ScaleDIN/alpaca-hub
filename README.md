@@ -23,6 +23,7 @@ programs, updates and troubleshooting, with screenshots.
    | WandererBox Plus V3 | Switch, ObservingConditions | `AlpacaHub-wbox-…-Setup.exe` |
    | WandererCover V4-EC | CoverCalibrator | `AlpacaHub-wcover-…-Setup.exe` |
    | Optec Gemini / Hercules, FocusLynx / ThirdLynx | Focuser, Rotator | `AlpacaHub-optec-…-Setup.exe` |
+   | Pegasus Astro power boxes: Pocket Powerbox, Advance and Micro, Ultimate Powerbox v1, v2, v3 (tried on an Advance; the others on simulated boxes) | Switch, ObservingConditions | `AlpacaHub-pegasus-…-Setup.exe` |
    | ZWO EAF | Focuser | `AlpacaHub-zwoeaf-…-Setup.exe` |
    | ZWO EFW | FilterWheel | `AlpacaHub-zwoefw-…-Setup.exe` |
    | ZWO ASI cameras | Camera | `AlpacaHub-zwoasi-…-Setup.exe` |
@@ -52,7 +53,7 @@ are welcome; a new driver is a folder of its own ([docs/WRITING-DRIVERS.md](docs
   hangs is restarted on its own; the other devices carry on.
 - Drivers: `nitecrawler` (Moonlite NiteCrawler: Focuser + Rotator), `wbox` (WandererBox Plus V3: Switch +
   ObservingConditions), `wcover` (WandererCover V4-EC: CoverCalibrator), `optec` (Optec FocusLynx / ThirdLynx and
-  Gemini / Hercules), `zwoeaf` (ZWO EAF: Focuser), `zwoefw` (ZWO EFW: FilterWheel) and `zwoasi` (ZWO ASI cameras:
+  Gemini / Hercules), `pegasus` (Pegasus Astro power boxes: Switch + ObservingConditions), `zwoeaf` (ZWO EAF: Focuser), `zwoefw` (ZWO EFW: FilterWheel) and `zwoasi` (ZWO ASI cameras:
   Camera), each in `drivers/`. The hub itself has no driver.
 - Checked on the real devices through the hub: ConformU passes on the NiteCrawler's Focuser and Rotator, the box's
   ObservingConditions and Switch (apart from ConformU's known issue for a switch with a negative minimum), and the
@@ -108,8 +109,12 @@ A driver lists the USB IDs it may look at, and the hub enforces three rules:
 | WandererCover V4-EC | CH340 1A86:7523 | 19200 | sends `WandererCover…` every 0.33 s |
 | Optec ThirdLynx / FocusLynx | 04D8:ED77 (ThirdLynx), FTDI 0403:6001 (Optec cable) | 115200 | silent; answers `<FHGETHUBINFO>` with `HUB INFO`, `<FHGETVER>` (ThirdLynx only) |
 | Optec Gemini / Hercules | FTDI 0403:6001 (Optec cable) | 115200 | silent; answers `<H1nnGETCFG>` with `Firmware = …` |
+| Pegasus Pocket Powerbox (all), Ultimate Powerbox v1 / v2 | FTDI 0403:6015 / 6001 | 9600 | silent; answers `P#` with its model |
+| Pegasus Ultimate Powerbox v3 | 303A:9005 | 115200 | silent; answers `P#` with its model |
 
-On an FTDI port the NiteCrawler is asked first; the Optec questions only reach a port that didn't answer as one.
+On an FTDI port the NiteCrawler is asked first; the Optec questions only reach a port that didn't answer as one, and
+the Pegasus question comes last. A Pegasus box restarts on a command starting `PF`, as the NiteCrawler's question does,
+but it listens at another speed: a Pocket Powerbox Advance didn't restart when the hub looked for devices.
 The Optec drivers turn DTR and RTS on for their port, as Optec's own drivers do (USB CDC firmware may wait for DTR).
 The box and the panel (CH340) are opened with DTR and RTS on, as Wanderer Empire and INDI open them: the panel
 only talks with them on (2026-11-20). The NiteCrawler keeps them off. No bytes are sent either way.

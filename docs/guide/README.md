@@ -24,6 +24,7 @@ your imaging program over ASCOM Alpaca, and gives each device a page in your bro
 | WandererCover V4-EC flat panel | CoverCalibrator (cover, light) | `wcover` |
 | Optec Gemini / Hercules | Focuser, Rotator | `optec` |
 | Optec FocusLynx / ThirdLynx | Focuser (one or two) | `optec` |
+| Pegasus Astro power boxes: Pocket Powerbox, Advance and Micro, Ultimate Powerbox v1, v2, v3 (tried on an Advance; the others on simulated boxes) | Switch (outputs, dew heaters), ObservingConditions (temperature, humidity, dew point) | `pegasus` |
 | ZWO EAF (and EAF 5V) | Focuser | `zwoeaf` |
 | ZWO EFW filter wheel | FilterWheel | `zwoefw` |
 | ZWO ASI cameras | Camera (cooler, dew heater through an Action) | `zwoasi` |

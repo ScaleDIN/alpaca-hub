@@ -3,6 +3,7 @@ takes only its own process down. The hub and the other driver keep running, the 
 with the same UniqueID, and its port is never reopened."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,7 @@ sys.path.insert(0, ROOT)
 
 from hub import host as H  # noqa: E402
 from hub import supervisor as S  # noqa: E402
+from hub.catalog import Catalog  # noqa: E402
 from hub.ports import PortInfo  # noqa: E402
 
 
@@ -348,6 +350,23 @@ print(json.dumps(out))
         self.assertEqual(out["driver_code"], [], "the hub's process imported no driver code")
         self.assertTrue(out["panel_back"], "the panel came back on its tab after its driver process was killed")
         self.assertTrue(out["others_same"], "the other driver processes were not touched")
+
+    def test_a_probe_s_new_speed_reaches_a_simulator_in_its_driver_s_process(self):
+        """The Pegasus boxes are asked at 9600 on a port opened at 57600, and their simulator hears only its own speed."""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        source = os.path.join(d, "source")
+        shutil.copytree(os.path.join(ROOT, "drivers", "pegasus"), os.path.join(source, "pegasus"),
+                        ignore=shutil.ignore_patterns("__pycache__", "tests"))
+        sup = S.Supervisor(config_dir=d, simulated=True, use_standalone_settings=False,
+                         catalog=Catalog(installed="", source=source))
+        lister, opener = sup.simulated_ports("ppba")
+        hub = H.Hub(sup.drivers(), config_dir=d, bind="127.0.0.1", http_port=0, port_lister=lister, opener=opener,
+                    simulated=True, use_standalone_settings=False, listen_s=0.3, supervisor=sup)
+        self.addCleanup(hub.stop)
+        hub.start(scan=False)
+        hub.scan_once()
+        self.assertEqual(list(hub.instances), ["pegasus"])
 
 
 if __name__ == "__main__":

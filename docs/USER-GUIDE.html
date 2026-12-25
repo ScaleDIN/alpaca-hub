@@ -23,7 +23,8 @@ of them at one address. Each device has a tab with its status and controls, also
 them over Alpaca, and shows the status page. It has no device drivers of its own.</li>
 <li><b>A driver for each kind of device</b> (<code>AlpacaHub-&lt;driver&gt;-&lt;version&gt;-Setup.exe</code>), for example
 <code>wcover</code> (WandererCover V4-EC flat panel), <code>wbox</code> (WandererBox Plus V3), <code>nitecrawler</code>
-(Moonlite NiteCrawler), <code>optec</code> (Optec Gemini / Hercules, FocusLynx / ThirdLynx), <code>zwoeaf</code> (ZWO EAF
+(Moonlite NiteCrawler), <code>optec</code> (Optec Gemini / Hercules, FocusLynx / ThirdLynx),
+<code>pegasus</code> (Pegasus Astro power boxes), <code>zwoeaf</code> (ZWO EAF
 focuser), <code>zwoefw</code> (ZWO EFW filter wheel) and <code>zwoasi</code> (ZWO ASI cameras). Install the hub first, then the drivers you need, in any order,
 while the hub runs or not.</li>
 </ul>
@@ -98,6 +99,15 @@ with Download and Open folder.</li>
 <li><b>Serial ports</b> (fold it open): every COM port and what the hub made of it. <b>Ignore</b> keeps the hub away from a port for good, for example a meter's USB cable or a device another program uses: never opened, never probed, also after a restart. A port whose USB chip has a serial number stays ignored on any COM number. <b>Stop ignoring</b> undoes it.</li>
 <li><b>Updates</b>: a line at the top when there is a new version, and the setting at the bottom (see
 <a href="#updates">Updates</a>).</li>
+</ul>
+
+<h2>Pegasus Astro power boxes</h2>
+<ul>
+<li>The <b>adjustable output's voltage</b> is set on the box's tab, only while that output is off. Imaging programs
+can switch it, not change its voltage. What comes out can be a little higher than the setting.</li>
+<li><b>Automatic dew control</b> needs the box's temperature and humidity sensor. Without it, a Pocket Powerbox
+Advance heats at its full automatic setting; the tab warns when that is so.</li>
+<li>The hub leaves every output as it is when it stops. Close Pegasus' own software while the hub runs.</li>
 </ul>
 
 <h2>ZWO cameras, focusers and filter wheels</h2>

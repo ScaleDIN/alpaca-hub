@@ -217,6 +217,7 @@ class RemoteSimPort:
     def __init__(self, proc, device, name, index, baud):
         self.proc, self.device = proc, device
         self.gen = proc.gen
+        self._baud = baud
         self._buf = bytearray()
         self._lock = threading.Lock()
         self.is_open = True
@@ -228,6 +229,16 @@ class RemoteSimPort:
             raise OSError(f"{self.device} closed")
         if not self.proc.running or self.proc.gen != self.gen:
             raise OSError(f"{self.device}: its driver process ended")
+
+    @property
+    def baudrate(self):
+        return self._baud
+
+    @baudrate.setter
+    def baudrate(self, value):                 # in order with the writes: a probe changes it, then asks
+        self._check()
+        self._baud = value
+        self.proc.channel.send(["sb", self.device, int(value)])
 
     def feed(self, data):
         with self._lock:

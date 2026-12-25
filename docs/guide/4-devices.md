@@ -75,6 +75,29 @@ Settings are saved per device, by its serial number where it has one. They come 
 - **Stored settings, read-only:** device type, maximum travel, backlash, home at power-up and temperature
   compensation are shown under *Hub* as Optec's own software set them. The hub never changes them.
 
+## Pegasus Astro power boxes
+
+The Pocket Powerbox, its Advance and Micro, and the Ultimate Powerbox v1, v2 and v3. The hub tells which one is
+plugged in, and the page shows what that model has. Tried on a Pocket Powerbox Advance; the others so far on simulated boxes.
+
+- **Outputs:** power, dew heaters, USB ports or relay, on or off. Your imaging program sees them as switches. The
+  hub leaves every output as it is when it stops.
+- **Adjustable output:** choose its voltage on the page, only while it's off (the Ultimate Powerbox v2's is always
+  on). An imaging program can switch it and read the voltage, not change it. What comes out can be a little higher
+  than the setting: check that your device accepts that.
+- **Dew heaters:** a power you choose, or the box's automatic control, which heats more the closer the air is to its
+  dew point. Setting a power yourself switches automatic control off.
+- **Automatic control needs the temperature and humidity sensor.** The page warns when it's on without a reading: a
+  Pocket Powerbox Advance then heats at its full automatic setting.
+- **Automatic maximum** (Pocket Powerbox Advance with firmware 2.9 or later; Pegasus calls it aggressiveness): how
+  much automatic control heats at most. The box remembers it.
+- **Power warning:** the box has switched outputs off because of an overload or, on an Advance, too high an input voltage.
+  An Advance can also show it after you switch its 12 V outputs off with very little connected; switching them on
+  again clears it.
+- **Readings:** input voltage, current, temperature, humidity and dew point. An Advance's current is rough
+  below about half an amp and takes up to half a minute to settle.
+- A focuser on the box's motor port isn't supported yet. Close Pegasus' own software while the hub runs.
+
 ## ZWO ASI cameras
 
 - **Frames are taken by your imaging program.** The page shows the last frame and its details (size, binning,

@@ -118,6 +118,27 @@ class RawPort:
         self.closed = True
 
 
+class PolledSerialSpeedTests(unittest.TestCase):
+    def test_a_new_speed_reaches_the_port(self):
+        """Through the relay too, as a driver's probe does it."""
+        from hub.ports import PolledSerial
+        from hub.relay import LocalLink, PortRelay, RelaySerial
+
+        class Raw:
+            baudrate, in_waiting, is_open = 57600, 0, True
+
+            def close(self):
+                self.is_open = False
+        raw = Raw()
+        ser = PolledSerial(raw)
+        ser.baudrate = 19200
+        self.assertEqual((raw.baudrate, ser.baudrate), (19200, 19200))
+        relay = PortRelay(ser, "COM1", 57600)
+        self.addCleanup(relay.close)
+        RelaySerial(LocalLink(relay), "COM1", 57600).baudrate = 9600
+        self.assertEqual(raw.baudrate, 9600)
+
+
 class PolledSerialTests(unittest.TestCase):
     def setUp(self):
         from hub.ports import PolledSerial

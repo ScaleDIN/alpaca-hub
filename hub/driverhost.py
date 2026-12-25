@@ -154,6 +154,10 @@ class DriverHost:
             p = self.sim_ports.get(msg[1])
             if p is not None:
                 p[0].write(msg[2])
+        elif kind == "sb" and len(msg) == 3:          # a new speed, for simulators that have one
+            p = self.sim_ports.get(msg[1])
+            if p is not None and hasattr(p[0], "baudrate"):
+                p[0].baudrate = msg[2]
         elif kind == "sc" and len(msg) == 2:
             self._sim_close(msg[1])
 

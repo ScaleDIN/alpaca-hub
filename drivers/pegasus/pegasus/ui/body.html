@@ -1,0 +1,35 @@
+<!-- Pegasus power box status page (device-web-ui kit). Built by hub/core/page.py, served by hub/devserver.py. -->
+<main class="cols top">
+<div class="pinwrap" id="pinwrap" aria-hidden="true"><div class="pinbar" id="pinbar"></div></div>
+<header><div><h1 id="name">Power box</h1><div class="mut" id="sub"></div></div>
+<div class="hright"><span id="link" class="pill" title="Serial link between this PC and the box">…</span>
+<span id="client" class="pill" title="An ASCOM Alpaca client (your imaging program, for example) has connected">…</span>
+<span class="pill warn" id="upd" style="display:none;cursor:pointer" onclick="location.reload()" title="The hub runs a different version than this page came from">New version: reload</span>
+<button class="hbtn" id="night" title="Red night mode (keeps dark adaptation)">🌙</button></div></header>
+
+<div class="grid" id="tiles"></div>
+
+<section class="card"><div class="bar"><span class="seg" id="ranges"></span><select id="panel" aria-label="Chart"></select><span class="sp"></span>
+<button id="zr" style="display:none" title="Show the whole range again (or double-click the chart)">Reset zoom</button><button id="brng" class="rng" title="Each step's lowest to highest reading, as a band">Range: auto</button><button id="bpng" title="Save the chart as shown as a PNG image">PNG</button><button id="bcsv" title="The samples in view as CSV">CSV</button></div>
+<div class="cw"><canvas id="ch"></canvas><div class="tip" id="tip"></div></div>
+<div class="lg" id="cust" style="display:none;margin:6px 0 0"></div><div class="lg" id="lg"></div><div class="mut" id="chNote" style="font-size:12px;margin-top:4px"></div></section>
+
+<section class="card" id="ctl"><h2>Controls</h2>
+<div class="lock" id="cLock" aria-live="polite"><span id="cLockTxt"></span><button type="button" id="cUnlock"></button></div>
+<div class="cgrid">
+<div class="cgrp ctl" id="c-power"><h3>Power</h3><div id="g-power"></div></div>
+<div class="cgrp ctl" id="c-usb"><h3>USB</h3><div id="g-usb"></div></div>
+<div class="cgrp ctl" id="c-dew"><h3>Dew heaters</h3><div id="g-dew"></div>
+<p class="warn" style="margin:6px 0 0" id="dewWarn" role="status"></p>
+<p class="note" style="margin:6px 0 0">Setting a power switches its automatic control off.<span id="maxNote" style="display:none"> The automatic maximum is how much automatic control heats when the air is at its dew point; it heats less the further away that is. Pegasus calls it aggressiveness. The box remembers it.</span></p></div>
+<div class="cgrp ctl" id="c-adj"><h3 id="adjh">Adjustable output</h3><div id="g-adj"></div>
+<p class="note" style="margin:6px 0 0" id="adjNote"></p></div>
+</div>
+<div class="ctl"><label class="pref"><span>Ask before switching off</span><input type="checkbox" id="ask"></label></div>
+<p class="msg" id="cMsg" aria-live="polite"></p></section>
+
+<div id="side">
+<details class="card" id="d-box"><summary>Power box</summary><table class="kv" id="bt"></table>
+<p class="note" style="margin:6px 0 0">The hub leaves every output as it is when it stops. A focuser on its motor port isn't supported yet.</p></details>
+</div>
+</main>

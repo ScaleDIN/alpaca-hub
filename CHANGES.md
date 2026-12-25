@@ -4,6 +4,28 @@ What changed in each release of the Alpaca Hub and its drivers. Newest first. Ea
 `## <Hub | driver key> <version> (<date>)`: `packaging/build.py release` takes each new version's notes from here
 for the hub's update check, and refuses a release whose new versions have no entry.
 
+## Hub 0.4.5 (2026-12-26)
+- A driver that changes an open serial port's speed now reaches the real port. Before, the change was lost, so a
+  device behind a shared USB chip and with a speed of its own (the Pegasus power boxes) wasn't recognised.
+
+## pegasus 0.1.0 (2026-12-26)
+- New driver: Pegasus Astro power boxes. Pocket Powerbox, Pocket Powerbox Advance and Micro, Ultimate Powerbox v1, v2
+  and v3; the hub tells which one is plugged in. Tried on a Pocket Powerbox Advance (first generation, firmware
+  2.11.1): every output switched and measured, the USB cable pulled and put back, and used from NINA. The other models so far on
+  simulated boxes only. Needs Alpaca Hub 0.4.5 or newer.
+- Each is a Switch with the outputs that model has (power, dew heaters and their automatic control, adjustable output,
+  relay, USB ports) and its input voltage and current, and an ObservingConditions with temperature, humidity and dew
+  point.
+- Power outputs are on or off. An adjustable output's voltage is set on the page, only while that output is off (the
+  Ultimate Powerbox v2's is always on); imaging programs can read it and switch the output, not change the voltage.
+- On a Pocket Powerbox Advance with firmware 2.9 or later, the page also sets how much automatic dew control heats at
+  most (Pegasus' "aggressiveness").
+- The page warns when automatic dew control is on but the box reads no temperature: a Pocket Powerbox Advance then
+  heats at its full automatic setting.
+- A Pocket Powerbox Advance's power warning means it has cut its 12 V outputs (overload, or too high an input voltage), but
+  it can also come on after you switch them off with very little connected. Switching them on again clears it.
+- A focuser on the box's motor port isn't supported yet.
+
 ## Hub 0.4.4 (2026-12-22)
 - Available drivers on the Overview, under Drivers: the published drivers that aren't on this PC, each with its
   version, date, size and notes, to install (on the hub's PC) or download. They come from the same list as the

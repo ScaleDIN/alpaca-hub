@@ -81,6 +81,14 @@ class PolledSerial:
         return getattr(self._ser, name)
 
     @property
+    def baudrate(self):
+        return self._ser.baudrate
+
+    @baudrate.setter
+    def baudrate(self, value):                # without this the new speed stays on the wrapper (found 2026-12-25). Setting
+        self._ser.baudrate = value            # dtr / rts after the open still does: no driver has been tried with it
+
+    @property
     def in_waiting(self):
         return len(self._buf) + self._ser.in_waiting
 
