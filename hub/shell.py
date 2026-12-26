@@ -56,6 +56,7 @@ iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(
 .prt button{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:8px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
 .prt button:hover:not(:disabled){border-color:var(--acc)}
 @media (max-width:600px){.drv{grid-template-columns:auto 1fr}.drv .bt{grid-column:1/-1;grid-row:auto;justify-content:flex-start;margin-top:6px}.drv .why,.drv details{grid-column:1/-1}}
+.drv .pick select{border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:8px;padding:2px 6px;font:inherit;font-size:13px;margin-left:4px}
 .upd{max-width:900px;background:var(--card);border:1px solid var(--acc);border-radius:12px;padding:10px 14px;margin:0 0 12px}
 .upd>summary{cursor:pointer;font-weight:600}.upd .s{color:var(--mut);font-size:13px;font-weight:400;margin-left:6px}
 .upd .it{margin:10px 0 0;font-size:14px}.upd .it b{font-weight:600}.upd .why{color:var(--warn);font-size:13px}
@@ -200,6 +201,7 @@ async function saveTabOrder() {
 function render() {
   const devs = hub.devices;
   renderTabs();
+  if (document.activeElement && document.activeElement.classList.contains('pPick')) return;   // a port list is open
   for (const s of Object.keys(frames)) if (!devs.some((d) => d.slug == s)) { frames[s].remove(); delete frames[s]; }
   if (cur != 'overview' && !devs.some((d) => d.slug == cur)) cur = 'overview';
   const al = (slug) => hub.alpaca.filter((a) => a.slug == slug).map((a) => `${a.type} #${a.number}`).join(' · ');
@@ -246,6 +248,24 @@ function render() {
       body: 'key=' + encodeURIComponent(b.dataset.key) }).catch(() => null);
     const j = r ? await r.json().catch(() => null) : null;
     alert(j ? j.message : 'No answer from the hub.');
+    tick();
+  }; });
+  document.querySelectorAll('.pPick').forEach((s) => { s.onchange = () => {
+    picked[s.dataset.key] = s.value;
+    document.querySelector(`.pickBtn[data-act="assign"][data-key="${s.dataset.key}"]`).disabled = !s.value;
+  }; });
+  document.querySelectorAll('.pickBtn').forEach((b) => { b.onclick = async () => {
+    const assign = b.dataset.act == 'assign';
+    const sel = assign && document.querySelector(`.pPick[data-key="${b.dataset.key}"]`);
+    const dev = assign ? sel && sel.value : b.dataset.dev;
+    if (!dev) return;
+    if (!assign && !confirm(`Stop looking for the ${b.dataset.title} on ${dev}? Its tab closes.`)) return;
+    b.disabled = true;
+    const body = assign ? { device: dev, driver: b.dataset.key } : { key: b.dataset.key };
+    const r = await fetch('hub/ports/' + b.dataset.act, { method: 'POST', headers: { 'X-Hub-Page': '1', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(body).toString() }).catch(() => null);
+    if (r && !r.ok) { try { alert((await r.json()).error); } catch (e) {} }
+    delete picked[b.dataset.key];
     tick();
   }; });
   document.querySelectorAll('.drv details').forEach((d) => { d.ontoggle = () => { if (d.open) openLogs.add(d.dataset.name); else openLogs.delete(d.dataset.name); }; });
@@ -296,10 +316,11 @@ function portsList() {
       const ids = [p.usb, p.serial].filter(Boolean).join(' · ');
       const what = p.state == 'in use' ? `in use: ${esc((hub.devices.find((d) => d.slug == p.slug) || {}).title || p.slug)}` : (PORT_STATE[p.state] || p.state);
       const canIgnore = ['not recognised', 'stuck', 'not looked at yet'].includes(p.state);
+      const given = p.assigned && p.state != 'in use' ? ` · given to ${esc(p.assigned.title)} (its card under Drivers)` : '';
       const btn = p.key ? `<button data-act="unignore" data-key="${esc(p.key)}">Stop ignoring</button>`
-        : canIgnore ? `<button data-act="ignore" data-dev="${esc(p.device)}">Ignore</button>` : '';
+        : canIgnore && !p.assigned ? `<button data-act="ignore" data-dev="${esc(p.device)}">Ignore</button>` : '';
       return `<div class="prt"><span class="pn">${esc(p.device)}</span><span class="pd">${esc(p.description)}${ids ? ` <span class="s">${esc(ids)}</span>` : ''}</span>`
-        + `<span class="ps ${p.state == 'stuck' ? 'warn' : ''}">${esc(what)}</span><span class="bt">${btn}</span></div>`;
+        + `<span class="ps ${p.state == 'stuck' ? 'warn' : ''}">${esc(what)}${given}</span><span class="bt">${btn}</span></div>`;
     }).join('')
     + `<p class="note" style="margin-top:6px">Ignore a port the hub should leave alone, for example a meter's cable or a device another program uses. One with a USB serial number stays ignored on any COM port.</p></details>`;
 }
@@ -392,10 +413,29 @@ function driversList() {
     const renum = (p.drivers || [p.name]).map((k) => [k, (hub.units || {})[k]]).filter(([, u]) => u && !u.tidy).map(([k, u]) =>
       `<span class="why renum">${u.absent ? `${u.absent} unit${u.absent > 1 ? 's' : ''} no longer plugged in still ${u.absent > 1 ? 'keep their' : 'keeps its'} tab number${u.absent > 1 ? 's' : ''}` : 'The tab numbers have gaps'}, so new tabs get higher numbers (#3, #4 …). `
       + `<button data-key="${esc(k)}" class="renumBtn"${u.in_use ? ' disabled title="An Alpaca program is connected to one of these devices"' : ''}>Renumber tabs</button></span>`).join('');
+    const pick = (p.drivers || [p.name]).filter((k) => (hub.port_choices || {})[k]).map((k) => portPick(k, hub.port_choices[k])).join('');
     const logs = p.last_lines && p.last_lines.length ? `<details data-name="${esc(p.name)}"${openLogs.has(p.name) ? ' open' : ''}><summary>Its last log lines</summary><pre>${esc(p.last_lines.join('\n'))}</pre></details>` : '';
     return `<div class="drv"><span class="dot ${dot}"></span><h3>${esc(p.title || p.name)} <span class="s">${esc(p.version)} · ${esc(p.source)}</span></h3>
-      <span class="bt">${buttons}</span><span class="st">${esc(parts.join(' · '))}</span>${why}${upd}${renum}${logs}</div>`;
+      <span class="bt">${buttons}</span><span class="st">${esc(parts.join(' · '))}</span>${why}${upd}${renum}${pick}${logs}</div>`;
   }).join('');
+}
+// The COM port chooser on the card of a driver whose device never speaks first (Driver.assigned_only: the
+// WandererCover V3). The hub asks only on a port chosen here, and still never where another device talks.
+const picked = {};                 // driver key -> the port last chosen in its list (the list is redrawn every second)
+const PICK_STATE = { found: 'found', looking: 'looking…', 'not plugged in': 'not plugged in', 'in use': 'another device is on it', ignored: 'ignored under Serial ports' };
+function portPick(key, c) {
+  const given = c.given.map((g) => {
+    const tab = g.slug && (hub.devices.find((d) => d.slug == g.slug) || {}).title;
+    const what = g.state == 'no answer' ? `no answer. Is your ${esc(c.title)} on this port, plugged in and powered?` : g.state == 'found' && tab ? `found: ${esc(tab)}` : esc(PICK_STATE[g.state] || g.state);
+    return `<span class="why pick">On ${esc(g.device)}: ${what} <button class="pickBtn" data-act="unassign" data-key="${esc(g.key)}" data-title="${esc(c.title)}" data-dev="${esc(g.device)}">Not this port</button></span>`;
+  }).join('');
+  // Nothing is preselected: the first free port may be another maker's device.
+  const chosen = c.free.some((f) => f.device == picked[key]);
+  const opts = '<option value="">choose a port…</option>' + c.free.map((f) => `<option value="${esc(f.device)}"${picked[key] == f.device ? ' selected' : ''}>${esc(f.device)}${f.description ? ' · ' + esc(f.description) : ''}</option>`).join('');
+  const choose = c.free.length
+    ? `<span class="why pick">${c.given.length ? 'Another one' : `The ${esc(c.title)} doesn't announce itself: choose its COM port`} <select class="pPick" data-key="${esc(key)}" aria-label="COM port">${opts}</select> <button class="pickBtn" data-act="assign" data-key="${esc(key)}" data-title="${esc(c.title)}"${chosen ? '' : ' disabled'}>Use</button></span>`
+    : c.given.length ? '' : `<span class="why pick">The ${esc(c.title)} doesn't announce itself: plug it in, and its COM port can be chosen here.</span>`;
+  return given + choose;
 }
 // Overview's Available drivers: the published ones that aren't on this PC (hub/updates.py not_here), to choose from.
 // Folded to one line that names them, open while no driver is installed at all.

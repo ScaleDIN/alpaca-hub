@@ -13,6 +13,9 @@ Recognising devices safely (the hub enforces the order):
    order of probe_priority (lowest first). Some devices act on any byte (the WandererBox Plus V3 treats input as a
    number and stores every command): a driver that listens for such a device lists its USB IDs in never_probe, and
    the hub then refuses any driver that would probe them.
+3. A driver with assigned_only set probes only ports the user chose for it on the Overview (the COM port chooser on
+   its driver's card), and nothing else. It may share USB IDs with a never_probe device: the user has said which port is its
+   device, and the hub still listens there first, so a port that talks (the box) is never asked anything.
 """
 import logging
 import os
@@ -36,6 +39,7 @@ class Driver:
     probe_baud = None         # active drivers: baud for probe()
     probe_priority = 100      # active drivers on shared USB IDs are asked in this order, lowest first
     never_probe = frozenset()  # {(vid, pid)} where any byte can do harm: no driver may probe these
+    assigned_only = False     # active drivers: probe only ports the user assigned to this driver (step 3 above)
     lines = False             # open with DTR/RTS on (no bytes are sent). The hub turns them on for a port when any
                               # driver for its USB IDs asks, from the first listen to the link's reopens
     # Simulated devices for --simulate and the tests: {name: factory(index) -> (simulator, (vid, pid), usb serial,

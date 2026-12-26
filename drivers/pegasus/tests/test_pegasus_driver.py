@@ -383,6 +383,19 @@ class Advance2111Tests(EveryModel, Running):
         self.assertEqual(self.put("dew1", 40)["ErrorNumber"], 0)
         self.assertEqual((self.sim.auto, self.sim.dew[0]), (False, M.duty(40)))
 
+    def test_automatic_off_leaves_the_heaters_at_its_last_level(self):
+        """As the real box, and as Pegasus' Unity leaves it: PD:0 and nothing else is sent."""
+        self.connect()
+        self.assertEqual(self.put("auto", 1)["ErrorNumber"], 0)
+        self.assertTrue(wait_for(lambda: self.now["dew1"] and self.now["dew2"]))
+        level = self.now["dew1"]
+        self.sim.received.clear()
+        self.assertEqual(self.put("auto", 0)["ErrorNumber"], 0)
+        self.assertEqual([self.now[k] for k in ("auto", "dew1", "dew2")], [0, level, level])
+        self.assertEqual(set(self.sim.received) - QUESTIONS, {"PD:0"})
+        self.assertEqual(self.put("dew1", 0)["ErrorNumber"], 0)
+        self.assertEqual((self.now["dew1"], self.now["dew2"]), (0, level))
+
     def test_switching_the_outputs_on_clears_the_warning(self):
         self.connect()
         self.sim.warn, self.sim.quad = True, False

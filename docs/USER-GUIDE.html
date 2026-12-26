@@ -22,7 +22,7 @@ of them at one address. Each device has a tab with its status and controls, also
 <li><b>The hub</b> (<code>AlpacaHub-&lt;version&gt;-Setup.exe</code>): finds devices on the serial ports and USB, serves
 them over Alpaca, and shows the status page. It has no device drivers of its own.</li>
 <li><b>A driver for each kind of device</b> (<code>AlpacaHub-&lt;driver&gt;-&lt;version&gt;-Setup.exe</code>), for example
-<code>wcover</code> (WandererCover V4-EC flat panel), <code>wbox</code> (WandererBox Plus V3), <code>nitecrawler</code>
+<code>wcover</code> (WandererCover V4-EC flat panel), <code>wcoverv3</code> (WandererCover V3 flat panel), <code>wbox</code> (WandererBox Plus V3), <code>nitecrawler</code>
 (Moonlite NiteCrawler), <code>optec</code> (Optec Gemini / Hercules, FocusLynx / ThirdLynx),
 <code>pegasus</code> (Pegasus Astro power boxes), <code>zwoeaf</code> (ZWO EAF
 focuser), <code>zwoefw</code> (ZWO EFW filter wheel) and <code>zwoasi</code> (ZWO ASI cameras). Install the hub first, then the drivers you need, in any order,
@@ -93,6 +93,9 @@ connected to the devices concerned.</li>
 shows its last log lines and <b>Try again</b>. A newer version that waits for programs to disconnect shows
 <b>Switch now</b>. <b>Download the logs (.zip)</b> under the list puts the hub's and every driver's logs in one file,
 to send with a bug report (no settings, no saved history).</li>
+<li><b>WandererCover V3</b>: it says nothing until it's asked, so choose its COM port on its card under Drivers and
+press <b>Use</b>. The hub asks only on that port, and never where another device is talking. <b>Not this port</b>
+undoes it.</li>
 <li><b>The chart of everything</b> and <b>Saved history</b>: every device's readings on one time axis, and each
 device's 1-minute averages saved to a file per day (kept 1 to 365 days, one setting for all), listed by device name
 with Download and Open folder.</li>
@@ -106,7 +109,8 @@ with Download and Open folder.</li>
 <li>The <b>adjustable output's voltage</b> is set on the box's tab, only while that output is off. Imaging programs
 can switch it, not change its voltage. What comes out can be a little higher than the setting.</li>
 <li><b>Automatic dew control</b> needs the box's temperature and humidity sensor. Without it, a Pocket Powerbox
-Advance heats at its full automatic setting; the tab warns when that is so.</li>
+Advance heats at its full automatic setting; the tab warns when that is so. Switching automatic control off leaves
+the heaters at their last power: set each to 0 to stop heating.</li>
 <li>The hub leaves every output as it is when it stops. Close Pegasus' own software while the hub runs.</li>
 </ul>
 

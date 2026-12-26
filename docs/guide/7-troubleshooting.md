@@ -7,6 +7,7 @@
 - Is its driver installed and running? Look under *Drivers* on the Overview.
 - Open *Serial ports* on the Overview: "no driver recognised it" or "no installed driver uses its USB chip" tells you
   the hub saw the port but not your device.
+- A WandererCover V3 is only looked for on the COM port you choose on its driver's card, under *Drivers*.
 - Is the device powered? Some only answer once their 12 V supply is on.
 
 **A port is "stuck in Windows' serial driver", or every scan is slow**

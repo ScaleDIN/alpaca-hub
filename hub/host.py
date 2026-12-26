@@ -83,10 +83,12 @@ class HubSettings:
     # "api": the hub API the saved numbers belong to (0: before hub API 1, when UniqueIDs were made differently)
     # "drivers_off": drivers turned off on Overview's Drivers list (they aren't started)
     FIELDS = {"http_port": 11111, "bind": "0.0.0.0", "numbers": {}, "primary": {}, "location": "", "api": 0,
-              "drivers_off": [], "ports_ignored": [], "history_days": 7, "update_check": True,
+              "drivers_off": [], "ports_ignored": [], "ports_assigned": [], "history_days": 7, "update_check": True,
               "tab_order": [], "units": {}, "names": {}}
     # "ports_ignored": ports ignored on Overview, as {"device", "vid", "pid", "serial", "description"}: one with a USB
     # serial number is matched by it (whatever its COM number), else by its COM port
+    # "ports_assigned": ports the user chose for an assigned_only driver on its Overview card, as the ignored
+    # ones plus "driver" (its key): that driver may probe that port, once it stays silent, and no other port
     # "history_days": how long the day files the hub writes for each device are kept (hub/recorder.py)
     # "update_check": the Overview's "Check for updates online" (hub/updates.py); off, the hub sends nothing
     # "tab_order": the device tabs' order as dragged on the status page, as slugs (Hub.ordered_instances); a slug
@@ -134,8 +136,6 @@ class Hub:
         self.on_shutdown = on_shutdown        # POST /hub/shutdown from this PC (hub --stop) calls it
         self.running_file = running_file      # where the hub says it runs (port, pid) for driver installers
         self.supervisor = supervisor          # hub/supervisor.py: the driver processes (None: drivers run in here)
-        if supervisor is not None:
-            supervisor.bind(self)
         self._banned = {}                     # key -> why: refused while running (it wrote to a never_probe port)
         self._clients = {}                    # slug -> {"conn": {(type, number)}, "seen": time}: Alpaca clients
         self.drivers, self.refused = self._accept(self._allowed(drivers))
@@ -197,6 +197,8 @@ class Hub:
         self.port = None
         self.started = time.time()
         self._txn = 0
+        if supervisor is not None:
+            supervisor.bind(self)             # last: its threads use this hub from here on (the pings: public_urls)
 
     @staticmethod
     def _never_map(drivers):
@@ -323,7 +325,7 @@ class Hub:
         for d in drivers:
             if getattr(d, "api", None) != API_VERSION:
                 refused[d.key] = f"written for hub API {getattr(d, 'api', None)}, this hub has {API_VERSION}"
-            elif d.probe_baud and d.usb_ids & set(never):
+            elif d.probe_baud and not getattr(d, "assigned_only", False) and d.usb_ids & set(never):
                 usb = sorted(d.usb_ids & set(never))[0]
                 refused[d.key] = (f"it would probe {usb[0]:04X}:{usb[1]:04X}, which {never[usb]} lists as never "
                                   f"to be probed")
@@ -626,8 +628,11 @@ class Hub:
         when the port stayed silent and the driver claims the port's USB IDs. A recognised port is left open and
         held for the driver's link (opener_for), so it is never closed and reopened."""
         passive = [d for d in self.drivers if d.listen_baud and port.usb in d.usb_ids]
-        # self.drivers is in probe order, and holds no driver that probes a never_probe port (_accept)
-        active = [d for d in self.drivers if d.probe_baud and port.usb in d.usb_ids]
+        # self.drivers is in probe order, and holds no driver that probes a never_probe port (_accept), except an
+        # assigned_only one: it probes only a port assigned to it, and then it is the only one that may
+        mine = self.assigned_to(port)
+        active = [d for d in self.drivers if d.probe_baud and port.usb in d.usb_ids
+                  and (d.key == mine if mine or getattr(d, "assigned_only", False) else True)]
         if not passive and not active:
             return None
         heard = False
@@ -668,7 +673,8 @@ class Hub:
                 # A probe gets the port only through a relay. Where another driver lists the USB IDs in never_probe,
                 # the relay passes nothing on (_accept already refuses such drivers: this is the second layer).
                 guard = self._never.get(port.usb)
-                refuse = self._refuse_probe(d, port) if guard is not None and guard != d.key else None
+                refuse = (self._refuse_probe(d, port) if guard is not None and guard != d.key and d.key != mine
+                          else None)
                 lines = self._lines(port)
                 relay = self._new_relay(port.device, ser, d.probe_baud, lines, refuse=refuse)
                 if hasattr(d, "probe_relay"):         # a driver in its own process: it reaches the relay over its pipe
@@ -922,6 +928,85 @@ class Hub:
         self.rescan()
         return ""
 
+    # ---------------------------------------------------------------- assigned ports (Overview)
+    def assigned_to(self, port):
+        """The key of the driver the user assigned this port to, or None."""
+        return next((e.get("driver") for e in self.settings.ports_assigned if self._port_matches(e, port)), None)
+
+    def _assignable(self, port):
+        """The assigned_only drivers that could use this port (its USB IDs), as [(key, title)]."""
+        return [(d.key, d.title) for d in self.drivers
+                if getattr(d, "assigned_only", False) and port.usb is not None and port.usb in d.usb_ids]
+
+    def assign_port(self, device, key):
+        """The port chooser on an assigned_only driver's Overview card (Use): the port is that driver's, which may then probe it (only once
+        it stays silent: the hub listens first). Returns an error text, or "" when done."""
+        port = self.ports_seen.get(device)
+        if port is None:
+            return f"{device} isn't there now"
+        if dict(self._assignable(port)).get(key) is None:
+            return f"no driver here can be given {device}"
+        with self._lock:
+            if any(i.port.device == device for i in self.instances.values()):
+                return f"a device is already on {device}"
+            if self.is_ignored(port):
+                return f"{device} is ignored: stop ignoring it first"
+            self.settings.ports_assigned = [e for e in self.settings.ports_assigned if not self._port_matches(e, port)]
+            self.settings.ports_assigned.append({"device": port.device, "vid": port.vid, "pid": port.pid,
+                                                 "serial": port.serial, "description": port.description,
+                                                 "driver": key})
+            self._rejected.pop(device, None)
+        self._save()
+        log.info("%s assigned to %s: it is asked once it stays silent", port.label(), key)
+        self.rescan()
+        return ""
+
+    def unassign_port(self, key):
+        """The card's "Not this port": the device on it, if any, is stopped and the port is left alone again."""
+        with self._lock:
+            gone = [e for e in self.settings.ports_assigned if self._port_key(e) == key]
+            if not gone:
+                return f"{key} isn't assigned"
+            self.settings.ports_assigned = [e for e in self.settings.ports_assigned if self._port_key(e) != key]
+            for slug, inst in list(self.instances.items()):
+                if inst.driver.key == gone[0].get("driver") and self._port_matches(gone[0], inst.port):
+                    log.info("%s: its port is no longer assigned to %s; stopping it", slug, inst.driver.key)
+                    self._remove(slug)
+        self._save()
+        log.info("%s no longer assigned", key)
+        return ""
+
+    def port_choices(self):
+        """For the Overview's driver cards: per assigned_only driver, the ports given to it (and what became of each)
+        and the ports it could be given (its USB IDs, no device on them, not ignored, not given to anything)."""
+        with self._lock:
+            on = {i.port.device: i for i in self.instances.values()}
+        out = {}
+        for d in self.drivers:
+            if not getattr(d, "assigned_only", False):
+                continue
+            given = []
+            for e in self.settings.ports_assigned:
+                if e.get("driver") != d.key:
+                    continue
+                port = next((p for p in self.ports_seen.values() if self._port_matches(e, p)), None)
+                inst = on.get(port.device) if port is not None else None
+                state = ("not plugged in" if port is None else "found" if inst is not None and inst.driver.key == d.key
+                         else "in use" if inst is not None else "ignored" if self.is_ignored(port)
+                         else "no answer" if port.device in self._rejected else "looking")
+                given.append({"key": self._port_key(e), "device": port.device if port else e.get("device", ""),
+                              "state": state, "slug": inst.slug if state == "found" else None})
+            free = [{"device": p.device, "description": p.description}
+                    for dev, p in sorted(self.ports_seen.items())
+                    if p.usb is not None and p.usb in d.usb_ids and dev not in on and not self.is_ignored(p)
+                    and self.assigned_to(p) is None]
+            out[d.key] = {"title": d.title, "given": given, "free": free}
+        return out
+
+    def _assigned_json(self, e):
+        titles = {d.key: d.title for d in self.drivers}
+        return {"key": self._port_key(e), "driver": e.get("driver"), "title": titles.get(e.get("driver"), e.get("driver"))}
+
     def ports_json(self):
         """Overview's Serial ports list: every port of the last scan, what the hub made of it, and the ignored ones
         that aren't there now."""
@@ -942,9 +1027,10 @@ class Hub:
             else:
                 state = "not looked at yet"
             key = next((self._port_key(e) for e in self.settings.ports_ignored if self._port_matches(e, p)), None)
+            given = next((e for e in self.settings.ports_assigned if self._port_matches(e, p)), None)
             out.append({"device": dev, "usb": f"{p.vid:04X}:{p.pid:04X}" if p.vid is not None else "",
                         "serial": p.serial, "description": p.description, "state": state, "slug": on.get(dev),
-                        "key": key})
+                        "key": key, "assigned": None if given is None else self._assigned_json(given)})
         present = {r["key"] for r in out if r["key"]}
         for e in self.settings.ports_ignored:
             k = self._port_key(e)
@@ -952,7 +1038,7 @@ class Hub:
                 usb = f"{e['vid']:04X}:{e['pid']:04X}" if e.get("vid") is not None else ""
                 out.append({"device": e.get("device", ""), "usb": usb, "serial": e.get("serial", ""),
                             "description": e.get("description", ""), "state": "ignored, not plugged in",
-                            "slug": None, "key": k})
+                            "slug": None, "key": k, "assigned": None})
         return out
 
     def rescan(self):
@@ -1228,6 +1314,7 @@ class Hub:
                              "summary": i.summary(), "missing": i.slug in self._missing} for i in insts],
                 "stuck": sorted(self._stuck), "scanning": self.scanning, "scan_started": self.scan_started,
                 "ports": self.ports_json(),
+                "port_choices": self.port_choices(),               # Overview's port chooser on a driver's card
                 "drivers": self.supervisor.info() if self.supervisor is not None else [],
                 "refused": dict(self.refused),
                 "last_scan": self.last_scan,
@@ -1689,13 +1776,17 @@ class _Handler(BaseHTTPRequestHandler):
                 self._reply(200, json.dumps({"stopping": True}))
                 threading.Thread(target=hub.on_shutdown, name="hub-shutdown", daemon=True).start()
                 return
-            if path in ("/hub/ports/ignore", "/hub/ports/unignore") and self.command == "POST":
+            if path in ("/hub/ports/ignore", "/hub/ports/unignore", "/hub/ports/assign",
+                        "/hub/ports/unassign") and self.command == "POST":
                 if self.headers.get("X-Hub-Page") != "1":
                     return self._reply(403, "Page requests only", "text/plain")
                 n = int(self.headers.get("Content-Length") or 0)
                 form = dict(urllib.parse.parse_qsl(self.rfile.read(n).decode("utf-8", "replace") if n else ""))
-                err = (hub.ignore_port(form.get("device", "")) if path.endswith("/ignore")
-                       else hub.unignore_port(form.get("key", "")))
+                act = path.rsplit("/", 1)[1]
+                err = {"ignore": lambda: hub.ignore_port(form.get("device", "")),
+                       "unignore": lambda: hub.unignore_port(form.get("key", "")),
+                       "assign": lambda: hub.assign_port(form.get("device", ""), form.get("driver", "")),
+                       "unassign": lambda: hub.unassign_port(form.get("key", ""))}[act]()
                 return self._reply(400 if err else 200, json.dumps({"ok": not err, "error": err}))
             if path == "/hub/updates/install" and self.command == "POST":
                 # Downloads and runs an installer: from the hub's PC itself only (Windows' administrator prompt

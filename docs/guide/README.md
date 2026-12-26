@@ -22,6 +22,7 @@ your imaging program over ASCOM Alpaca, and gives each device a page in your bro
 | Moonlite NiteCrawler (WR25 / WR30 / WR35) | Focuser, Rotator (and the aux motor as a second Focuser) | `nitecrawler` |
 | WandererBox Plus V3 power box | Switch (outputs, dew heater), ObservingConditions (temperature, humidity, dew point) | `wbox` |
 | WandererCover V4-EC flat panel | CoverCalibrator (cover, light) | `wcover` |
+| WandererCover V3 flat panel | CoverCalibrator (cover, light) | `wcoverv3` |
 | Optec Gemini / Hercules | Focuser, Rotator | `optec` |
 | Optec FocusLynx / ThirdLynx | Focuser (one or two) | `optec` |
 | Pegasus Astro power boxes: Pocket Powerbox, Advance and Micro, Ultimate Powerbox v1, v2, v3 (tried on an Advance; the others on simulated boxes) | Switch (outputs, dew heaters), ObservingConditions (temperature, humidity, dew point) | `pegasus` |

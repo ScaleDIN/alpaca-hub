@@ -63,6 +63,16 @@ Settings are saved per device, by its serial number where it has one. They come 
 - **Heater:** the panel's own dew heater, four levels.
 - Readings: cover angle, light, heater, supply voltage.
 
+## WandererCover V3 flat panel
+
+Choose its COM port once, on its driver's card on the [Overview](3-overview.md#drivers): this panel doesn't announce
+itself. The driver was written from Wanderer's own firmware and hasn't been tried on a real V3 yet.
+
+- **Cover:** open or close. The panel moves to the positions stored on it; set those once with Wanderer's own
+  software, or the cover won't move.
+- **Light:** on with a brightness (1 to 255), or off. Opening the cover switches the light off.
+- The V3 reports only open or closed: no angle, supply voltage or heater.
+
 ## Optec Gemini / Hercules and FocusLynx / ThirdLynx
 
 ![The Optec page](img/optec.png)
@@ -87,6 +97,8 @@ plugged in, and the page shows what that model has. Tried on a Pocket Powerbox A
   than the setting: check that your device accepts that.
 - **Dew heaters:** a power you choose, or the box's automatic control, which heats more the closer the air is to its
   dew point. Setting a power yourself switches automatic control off.
+- **Switching automatic control off doesn't stop the heaters:** a Pocket Powerbox Advance keeps them at their last power,
+  with Pegasus' own software too. Set each to 0 to stop heating.
 - **Automatic control needs the temperature and humidity sensor.** The page warns when it's on without a reading: a
   Pocket Powerbox Advance then heats at its full automatic setting.
 - **Automatic maximum** (Pocket Powerbox Advance with firmware 2.9 or later; Pegasus calls it aggressiveness): how

@@ -22,6 +22,7 @@ programs, updates and troubleshooting, with screenshots.
    | Moonlite NiteCrawler (WR25 / WR30 / WR35) | Focuser, Rotator | `AlpacaHub-nitecrawler-…-Setup.exe` |
    | WandererBox Plus V3 | Switch, ObservingConditions | `AlpacaHub-wbox-…-Setup.exe` |
    | WandererCover V4-EC | CoverCalibrator | `AlpacaHub-wcover-…-Setup.exe` |
+   | WandererCover V3 | CoverCalibrator | `AlpacaHub-wcoverv3-…-Setup.exe` |
    | Optec Gemini / Hercules, FocusLynx / ThirdLynx | Focuser, Rotator | `AlpacaHub-optec-…-Setup.exe` |
    | Pegasus Astro power boxes: Pocket Powerbox, Advance and Micro, Ultimate Powerbox v1, v2, v3 (tried on an Advance; the others on simulated boxes) | Switch, ObservingConditions | `AlpacaHub-pegasus-…-Setup.exe` |
    | ZWO EAF | Focuser | `AlpacaHub-zwoeaf-…-Setup.exe` |
@@ -52,13 +53,15 @@ are welcome; a new driver is a folder of its own ([docs/WRITING-DRIVERS.md](docs
   and can be installed, updated or removed while the hub runs (Overview's Drivers list). A driver that crashes or
   hangs is restarted on its own; the other devices carry on.
 - Drivers: `nitecrawler` (Moonlite NiteCrawler: Focuser + Rotator), `wbox` (WandererBox Plus V3: Switch +
-  ObservingConditions), `wcover` (WandererCover V4-EC: CoverCalibrator), `optec` (Optec FocusLynx / ThirdLynx and
+  ObservingConditions), `wcover` (WandererCover V4-EC: CoverCalibrator), `wcoverv3`
+  (WandererCover V3: CoverCalibrator), `optec` (Optec FocusLynx / ThirdLynx and
   Gemini / Hercules), `pegasus` (Pegasus Astro power boxes: Switch + ObservingConditions), `zwoeaf` (ZWO EAF: Focuser), `zwoefw` (ZWO EFW: FilterWheel) and `zwoasi` (ZWO ASI cameras:
   Camera), each in `drivers/`. The hub itself has no driver.
 - Checked on the real devices through the hub: ConformU passes on the NiteCrawler's Focuser and Rotator, the box's
   ObservingConditions and Switch (apart from ConformU's known issue for a switch with a negative minimum), and the
-  Hercules' Focuser and Rotator (firmware 1.3.1 and 2.0.1). The FocusLynx / ThirdLynx side is checked against its
-  simulator only. A driver process killed mid-move comes back with its client still connected.
+  Hercules' Focuser and Rotator (firmware 1.3.1 and 2.0.1). It also passes on a real ThirdLynx's
+  Focuser (firmware 3.0.2, one focuser); an older FocusLynx is checked against its simulator only. A driver process
+  killed mid-move comes back with its client still connected.
 - `python tools/run_tests.py` runs the hub's tests and each driver folder's own (against simulators), the files side
   by side: about 1½ minutes. `python -m unittest discover -s tests` runs the same tests one after another (~6½ min).
 - **Installers**: `python packaging/build.py all` (below). **Writing a driver**: [docs/WRITING-DRIVERS.md](docs/WRITING-DRIVERS.md),
@@ -100,13 +103,16 @@ A driver lists the USB IDs it may look at, and the hub enforces three rules:
 3. **Ask only a port that stayed silent, and only with the driver whose USB IDs match**, in order of the
    drivers' `probe_priority`. This matters: the WandererBox treats any input as a number and stores every command in
    EEPROM, so it must never receive another device's question. Its driver lists the CH340's IDs in `never_probe`,
-   and the hub refuses (logs and doesn't run) any driver that would probe them.
+   and the hub refuses (logs and doesn't run) any driver that would probe them. The one exception is a driver with
+   `assigned_only` (the WandererCover V3): it asks only on a port the user chose for it on the Overview, and only if
+   that port stayed silent.
 
 | Device | USB | Baud | Recognised by |
 |---|---|---|---|
 | NiteCrawler | FTDI 0403:6015 / 6001 | 57600 | silent; answers `PF#` → `3.5 NC`, `PS#` → serial |
 | WandererBox Plus V3 | CH340 1A86:7523 | 19200 | sends `ZXWBPlusV3A…` every second |
 | WandererCover V4-EC | CH340 1A86:7523 | 19200 | sends `WandererCover…` every 0.33 s |
+| WandererCover V3 | CH340 1A86:7523 | 19200 | silent; its port is chosen on the Overview, then it answers `1500001` with `WandererCoverV3A…` |
 | Optec ThirdLynx / FocusLynx | 04D8:ED77 (ThirdLynx), FTDI 0403:6001 (Optec cable) | 115200 | silent; answers `<FHGETHUBINFO>` with `HUB INFO`, `<FHGETVER>` (ThirdLynx only) |
 | Optec Gemini / Hercules | FTDI 0403:6001 (Optec cable) | 115200 | silent; answers `<H1nnGETCFG>` with `Firmware = …` |
 | Pegasus Pocket Powerbox (all), Ultimate Powerbox v1 / v2 | FTDI 0403:6015 / 6001 | 9600 | silent; answers `P#` with its model |
@@ -193,7 +199,7 @@ Write a driver folder: [docs/WRITING-DRIVERS.md](docs/WRITING-DRIVERS.md) explai
 development, `python -m hub --driver-folder <folder> --simulate <name>` runs it. No hub file changes.
 
 ## Next stages
-1. **The Optec drivers on real hardware** (FocusLynx / ThirdLynx, Gemini / Hercules), with ConformU.
+1. **The Optec driver on an older FocusLynx**, and on a ThirdLynx with two focusers.
 2. **REFACTOR.md step 12**: a dummy driver built and installed on its own, without touching `hub/`.
 3. **Profiles** (per rig: which devices, per-telescope settings): being designed.
 4. **More drivers**, one folder each.

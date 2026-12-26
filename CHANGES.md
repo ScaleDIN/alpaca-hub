@@ -4,6 +4,27 @@ What changed in each release of the Alpaca Hub and its drivers. Newest first. Ea
 `## <Hub | driver key> <version> (<date>)`: `packaging/build.py release` takes each new version's notes from here
 for the hub's update check, and refuses a release whose new versions have no entry.
 
+## Hub 0.4.6 (2026-12-26)
+- A device that never speaks first (the WandererCover V3) gets a COM port chooser on its driver's card on the
+  Overview. The hub asks for that device only on the port chosen there, and never where another device is talking,
+  so a device that acts on any byte it receives (the WandererBox) is never sent anything while the hub looks.
+- Fixed: now and then after the hub started, a device could stay red ("not answering") on the Overview although it
+  worked, until its driver or the hub was started again.
+
+## wcoverv3 0.1.0 (2026-12-26)
+- New driver: the WandererCover V3 as an Alpaca CoverCalibrator (open, close, light 0-255), with its own tab, "Flat
+  panel V3". The V3 reports only open or closed: no angle, supply or heater.
+- The V3 says nothing until asked, so choose its COM port once on its card on the Overview (under Drivers), as you
+  choose its COM port and model in Wanderer Empire.
+- Written from Wanderer's own V3 firmware (20241104) and tried on a real V3 with that firmware, from NINA and
+  with ConformU. The cover takes about 17 seconds to open or close. Needs Alpaca Hub 0.4.6 or newer.
+
+## pegasus 0.1.1 (2026-12-26)
+- The page now says that switching automatic dew control off can leave the heaters on at their last power (a Pocket
+  Powerbox Advance does, with Pegasus' own software too): set each to 0 to stop heating. Nothing else has changed.
+- Tried with a real dew heater and the temperature and humidity sensor on a Pocket Powerbox Advance: the heater's
+  powers, automatic control and its maximum.
+
 ## Hub 0.4.5 (2026-12-26)
 - A driver that changes an open serial port's speed now reaches the real port. Before, the change was lost, so a
   device behind a shared USB chip and with a speed of its own (the Pegasus power boxes) wasn't recognised.

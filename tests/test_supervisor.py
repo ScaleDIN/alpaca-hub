@@ -169,6 +169,36 @@ class SupervisorTests(unittest.TestCase):
     def pids(self):
         return self.proc("fakedrv_a").pid, self.proc("fakedrv_b").pid
 
+    # ---------------------------------------------------------------- the status pings
+    def test_the_hub_is_ready_when_its_supervisor_gets_it(self):
+        """The driver processes run (and are pinged) before the hub exists. Handed over half set up, its public_urls
+        raised, and that driver's devices stayed "starting" for good (seen with a real power box, 2026-12-26)."""
+        got = []
+
+        class Early:
+            def bind(self, hub):
+                got.append(hub.public_urls())      # what a ping does, at the earliest moment it can
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        H.Hub([], config_dir=d, bind="0.0.0.0", http_port=0, port_lister=list, simulated=True, supervisor=Early())
+        self.assertEqual(len(got), 1)
+
+    def test_a_failed_ping_does_not_end_the_pings(self):
+        inst, real = self.hub.instances["fakea"], self.sup.public_urls
+        fails = []
+
+        def broken():
+            fails.append(1)
+            raise AttributeError("not ready")
+        with self.assertLogs("hub.supervisor", "ERROR"):
+            self.sup.public_urls = broken
+            try:
+                self.assertTrue(wait_for(lambda: len(fails) >= 3))
+            finally:
+                self.sup.public_urls = real
+        inst.set_status(False, {"text": "starting", "state": "warn"})
+        self.assertTrue(wait_for(inst.up), "its state is followed again")
+
     # ---------------------------------------------------------------- failures
     def test_a_crash_restarts_only_that_driver(self):
         a_pid, b_pid = self.pids()

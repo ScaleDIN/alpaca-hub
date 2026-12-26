@@ -22,6 +22,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "drivers", "nit
 from nitecrawler.sim import SimNiteCrawler  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "drivers", "wbox"))
 from wbox.sim import SimBox  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "drivers", "wcoverv3"))
+from wcoverv3.sim import SimV3  # noqa: E402
 
 FTDI = (0x0403, 0x6015)
 CH340 = (0x1A86, 0x7523)
@@ -1015,6 +1017,81 @@ class HubTests(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as e:     # not from the hub's page
             urllib.request.urlopen(req, timeout=5)
         self.assertEqual(e.exception.code, 403)
+
+    # ---------------------------------------------------------------- ports chosen on a driver's Overview card
+    def _record_writes(self):
+        """Wrap the bench's opener: every byte written, per port."""
+        wrote, inner = {}, self.bench.opener
+
+        def opener(device, baud, lines=False):
+            ser = inner(device, baud, lines)
+            write = ser.write
+
+            def rec(data):
+                wrote.setdefault(device, []).append(bytes(data))
+                return write(data)
+            ser.write = rec
+            return ser
+        self.bench.opener = opener
+        return wrote
+
+    def test_a_v3_is_looked_for_only_on_a_port_given_to_it(self):
+        # The WandererCover V3 never speaks first, and shares the CH340 with the WandererBox, which stores every byte
+        # it receives: so it is asked only on a port the user gave it, and only while that port stays silent.
+        self.bench.add_box("COM8")
+        for dev in ("COM6", "COM9"):
+            self.bench.sims[dev] = SimV3(move_s=0.3)
+            self.bench.ports[dev] = PortInfo(dev, *CH340, "", "USB-SERIAL CH340")
+        wrote = self._record_writes()
+        h = self.new_hub()
+        self.assertNotIn("wcoverv3", h.refused, "an assigned_only driver may share the box's USB IDs")
+        h.scan_once()
+        self.assertEqual([i.driver.key for i in h.instances.values()], ["wbox"])
+        self.assertEqual(wrote, {}, "nothing asked anywhere before a port is given")
+        choice = json.loads(self.get(h, "/hub.json")[1])["port_choices"]["wcoverv3"]   # the V3 driver's card
+        self.assertEqual(([f["device"] for f in choice["free"]], choice["given"]), (["COM6", "COM9"], []),
+                         "the CH340 ports with no device on them: not the box's")
+        code, r = self.post_page(h, "/hub/ports/assign", device="COM8", driver="wcoverv3")
+        self.assertEqual(code, 400)
+        self.assertIn("already on COM8", r["error"])
+        self.assertEqual(self.post_page(h, "/hub/ports/assign", device="COM6", driver="wcoverv3"),
+                         (200, {"ok": True, "error": ""}))
+        with open(os.path.join(self.dir, "hub.json"), encoding="utf-8") as f:
+            self.assertEqual([(e["device"], e["driver"]) for e in json.load(f)["ports_assigned"]],
+                             [("COM6", "wcoverv3")], "remembered")
+        h.scan_once()
+        v3 = [i for i in h.instances.values() if i.driver.key == "wcoverv3"]
+        self.assertEqual([(i.port.device, i.slug) for i in v3], [("COM6", "panelv3")])
+        self.assertEqual(self.bench.sims["COM9"].log, [], "a silent CH340 not given to it is never asked")
+        self.assertNotIn("COM8", wrote, "nor the box")
+        self.assertEqual(self.bench.sims["COM6"].log[:1], [1500001])
+        choice = json.loads(self.get(h, "/hub.json")[1])["port_choices"]["wcoverv3"]
+        self.assertEqual([(g["device"], g["state"], g["slug"]) for g in choice["given"]], [("COM6", "found", "panelv3")])
+        self.assertEqual([f["device"] for f in choice["free"]], ["COM9"])
+        # undone: the panel's tab goes, and the port is left alone again
+        self.assertEqual(self.post_page(h, "/hub/ports/unassign", key="COM6")[0], 200)
+        self.assertFalse([i for i in h.instances.values() if i.driver.key == "wcoverv3"])
+        n = len(self.bench.sims["COM6"].log)
+        h.rescan()
+        h.scan_once()
+        time.sleep(0.3)
+        self.assertEqual(len(self.bench.sims["COM6"].log), n, "not asked again")
+
+    def test_a_port_given_to_the_v3_that_talks_is_never_asked(self):
+        # Given the box's port by mistake (the box not running yet, say): the box talks, so nothing is sent to it.
+        self.bench.add_box("COM8")
+        wrote = self._record_writes()
+        h = H.Hub([d for d in all_drivers() if d.key in ("wcoverv3", "wbox")], config_dir=self.dir, bind="127.0.0.1",
+                  http_port=0, port_lister=self.bench.lister, opener=self.bench.opener, simulated=True,
+                  use_standalone_settings=False, listen_s=0.2)
+        h.start(scan=False)
+        self.hubs.append(h)
+        h.ports_seen = {p.device: p for p in self.bench.lister()}
+        h.set_drivers([d for d in h.drivers if d.key == "wcoverv3"])     # the box's driver turned off
+        self.assertEqual(h.assign_port("COM8", "wcoverv3"), "")
+        h.scan_once()
+        self.assertEqual(h.instances, {})
+        self.assertEqual(wrote, {}, "a port that talks is never asked")
 
     # ---------------------------------------------------------------- scan now (the Overview's button)
     def test_scan_now_finds_a_device_plugged_in_later(self):

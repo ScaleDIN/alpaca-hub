@@ -42,6 +42,7 @@ def describe(d):
             "usb_vendors": sorted(int(v) for v in getattr(d, "usb_vendors", ())),
             "listen_baud": d.listen_baud, "probe_baud": d.probe_baud, "probe_priority": d.probe_priority,
             "never_probe": sorted([int(v), int(p)] for v, p in d.never_probe), "lines": bool(d.lines),
+            "assigned_only": bool(getattr(d, "assigned_only", False)),
             "simulators": sorted(d.simulators)}
 
 

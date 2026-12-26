@@ -237,6 +237,12 @@ class InProcessTests(unittest.TestCase):
             self.assertEqual(self.opens, [], "no port opened")
         else:
             port = self.hub.port_lister()[0]
+            if any(getattr(d, "assigned_only", False) for d in self._local(key) if sim in d.simulators):
+                # looked for only on a port the user gave it (the chooser on its Overview card): not before, not one byte
+                self.assertIsNone(self.hub.identify(port), f"{sim} not looked for on a port not given to it")
+                self.assertEqual(self.written, [], "nothing sent to a port not given to it")
+                self.hub.ports_seen = {p.device: p for p in self.hub.port_lister()}
+                self.assertEqual(self.hub.assign_port(port.device, key), "")
             # found, and a listening driver sends nothing while it is looked for
             found = self.hub.identify(port)
             self.assertIsNotNone(found, f"{sim} found")

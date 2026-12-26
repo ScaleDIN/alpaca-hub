@@ -59,6 +59,9 @@ Every installed driver, with its version and state: running, starting, restartin
 - The Alpaca numbers are kept the same way. When some are kept for devices that are gone, **Renumber Alpaca
   numbers** under the devices numbers the ones here 0, 1, 2 per kind. It shows what changes and asks first: an
   imaging program that chose a device by its number must choose it again.
+- The WandererCover V3 says nothing until it's asked, so the hub can't find it by itself: choose its COM port on its
+  driver's card and press **Use**. The card then says whether the panel answered there; **Not this port** undoes it.
+  The hub asks only on that port, and never where another device is talking.
 - A driver written for a newer hub is *refused*, with the reason: update the hub first.
 - **Download the logs (.zip)** under the list puts the hub's and every driver's logs in one file, to send with a
   bug report. It holds no settings and no saved history.

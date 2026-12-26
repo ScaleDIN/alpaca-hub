@@ -90,7 +90,10 @@ How the hub finds devices (it enforces this order, for every driver):
 4. **`never_probe`**: if your device acts on any byte it receives (the WandererBox stores every byte as a command),
    list its USB IDs here. The hub then refuses any driver that would probe them and drops any byte written to them
    during detection.
-5. **`lines = True`** if your device needs DTR and RTS on (some only talk then). The hub sets them before the first
+5. **`assigned_only = True`** (hub 0.4.6) if your device only answers when asked and shares its chip with one in
+   `never_probe` (the WandererCover V3 and the WandererBox, both CH340). Your `probe` then runs only on a port the
+   user chose for your driver on its Overview card, and only if that port stayed silent. Set `min_hub` to `0.4.6`.
+6. **`lines = True`** if your device needs DTR and RTS on (some only talk then). The hub sets them before the first
    open and never toggles them.
 
 The **identity** (`recognise`/`probe`'s dict) should include `"serial"` when the device reports a serial number:
@@ -282,7 +285,7 @@ older settings files, since a unit's settings survive updates.
 
 - [ ] Folder name = `key` = `driver.json`'s key; `version` in `driver.json` = your package's `VERSION`; `api` 1.
 - [ ] `usb_ids` lists your chip; listening if the device talks on its own, a harmless probe otherwise;
-      `never_probe` if any byte can harm it.
+      `never_probe` if any byte can harm it; `assigned_only` if it must be asked on a chip such a device uses.
 - [ ] Identity has `"serial"` when the device has one; everything crossing the pipe is plain values.
 - [ ] Slug and title from `ctx.unit_number()`; UniqueIDs from `ctx.uid()`; settings in `ctx.settings_path()`.
 - [ ] No port opened, listed or scanned by your code; reopen through the opener.

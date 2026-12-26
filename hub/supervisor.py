@@ -67,6 +67,7 @@ def _check_describe(d):
           and (d.get("probe_baud") is None or type(d["probe_baud"]) is int)
           and isinstance(d.get("probe_priority", 100), (int, float)) and isinstance(d.get("simulators", []), list)
           and d.get("transport", "serial") in ("serial", "usb")
+          and isinstance(d.get("assigned_only", False), bool)
           and isinstance(d.get("usb_vendors", []), list) and all(type(v) is int for v in d.get("usb_vendors", [])))
     if not ok:
         raise ValueError("bad driver description")
@@ -90,6 +91,7 @@ class RemoteDriver:
         self.probe_priority = d.get("probe_priority", 100)
         self.never_probe = _usb_set(d["never_probe"])
         self.lines = bool(d.get("lines"))
+        self.assigned_only = bool(d.get("assigned_only", False))
         self.simulators = {n: None for n in d.get("simulators", []) if isinstance(n, str)}
 
     def recognise(self, data):
@@ -570,8 +572,11 @@ class DriverProcess:
                     self._kill()
                     return
                 continue
-            except Exception:
+            except ChannelClosed:
                 return
+            except Exception:          # never end quietly: the devices' state would stay as it is for good
+                log.exception("%s: ping failed; trying again", self.name)
+                continue
             if isinstance(r, dict):
                 by_slug = {i.slug: i for i in self.owned()}
                 for slug, v in r.items():

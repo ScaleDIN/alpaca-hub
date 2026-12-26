@@ -61,7 +61,8 @@ class _Box:
 class SimPPBA(_Box):
     """Firmware 2.11.1 compares only a command's first two characters, so "PF" and anything after it reboots the box.
     Choosing a voltage doesn't switch the output on, setting a dew heater doesn't switch automatic dew control off (it
-    is overwritten soon after), and the warning stays until P1:1."""
+    is overwritten soon after), switching that off leaves both heaters at its last level, and the warning stays until
+    P1:1."""
     identity = "PPBA_OK"
     unknown = ">>"
 
@@ -101,6 +102,8 @@ class SimPPBA(_Box):
 
     def change(self, name, n, v):
         if name == "PD" and v < 2:
+            if not v:
+                self.dew = list(self.levels())
             self.auto = bool(v)
         elif name == "PD" and v < 256 and self.dew_max is not None:
             self.dew_max = v

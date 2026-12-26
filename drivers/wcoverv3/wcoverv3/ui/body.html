@@ -1,0 +1,37 @@
+<!-- WandererCover V3 flat panel status page (device-web-ui kit v10). Built by hub/core/page.py, served by hub/devserver.py. -->
+<main class="cols top">
+<div class="pinwrap" id="pinwrap" aria-hidden="true"><div class="pinbar" id="pinbar"></div></div>
+<header><div><h1 id="name">Flat panel V3</h1><div class="mut" id="sub"></div></div>
+<div class="hright"><span id="link" class="pill" title="Serial link between this PC and the panel">…</span>
+<span id="client" class="pill" title="An ASCOM Alpaca client (your imaging program, for example) has connected the CoverCalibrator">…</span>
+<span class="pill warn" id="upd" style="display:none;cursor:pointer" onclick="location.reload()" title="The hub runs a different version than this page came from">New version: reload</span>
+<button class="hbtn" id="night" title="Red night mode (keeps dark adaptation)">🌙</button></div></header>
+
+<div class="grid" id="tiles"></div>
+
+<section class="card"><div class="bar"><span class="seg" id="ranges"></span><select id="panel" aria-label="Chart"></select><span class="sp"></span>
+<button id="zr" style="display:none" title="Show the whole range again (or double-click the chart)">Reset zoom</button><button id="brng" class="rng" title="Each step's lowest to highest reading, as a band">Range: auto</button><button id="bpng" title="Save the chart as shown as a PNG image">PNG</button><button id="bcsv" title="The samples in view as CSV">CSV</button></div>
+<div class="cw"><canvas id="ch"></canvas><div class="tip" id="tip"></div></div>
+<div class="lg" id="cust" style="display:none;margin:6px 0 0"></div><div class="lg" id="lg"></div><div class="mut" id="chNote" style="font-size:12px;margin-top:4px"></div>
+<p class="note" style="margin:6px 0 0">The light as set, kept while the hub runs. The V3 reports only whether the cover is open or closed, so there is no angle or supply to chart.</p></section>
+
+<section class="card" id="ctl"><h2>Controls</h2>
+<div class="lock" id="cLock" aria-live="polite"><span id="cLockTxt"></span><button type="button" id="cUnlock"></button></div>
+<div class="cgrid">
+<form class="cgrp ctl" id="fCover" autocomplete="off"><h3>Cover</h3>
+<div class="crow"><span title="The cap swings to the positions stored on the panel. The panel answers nothing while it moves">Cap</span><span class="seg"><button type="button" data-op="open">Open</button><button type="button" data-op="close">Close</button></span></div></form>
+<form class="cgrp ctl" id="fLight" autocomplete="off"><h3>Light</h3>
+<label title="1 to 255. Opening the cover switches the light off">Brightness <span class="nu"><input name="b" type="number" min="1" max="255" step="1" inputmode="numeric"><i class="u">/ 255</i></span></label>
+<div class="crow"><span>Light</span><span class="seg"><button type="button" id="lOn">On</button><button type="button" id="lOff">Off</button></span></div></form>
+</div>
+<p class="msg" id="cMsg" aria-live="polite"></p>
+<p class="note" style="margin:6px 0 0">The same panel your imaging program drives as a flat panel. The controls lock while an Alpaca program is connected.</p></section>
+
+<div id="side">
+<details class="card" id="d-panel"><summary>Panel</summary>
+<table class="kv" id="pt"></table>
+<p class="note" style="margin:6px 0 0">The hub found this panel on the COM port you chose on the Overview (the WandererCover V3 card under Drivers). Its open and closed positions are stored on the panel and set with Wanderer's own software.</p></details>
+
+<details class="card" id="d-phone"><summary>Open on a phone</summary><div id="pQr"></div><p class="mut" id="pUrl" style="margin:0"></p></details>
+</div>
+</main>
